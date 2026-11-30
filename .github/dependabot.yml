@@ -9,11 +9,10 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
     ignore:
-      # SvelteKit 3 / adapter-node 6 require an origin-handling migration.
-      - dependency-name: '@sveltejs/kit'
-        versions: ['>=3']
-      - dependency-name: '@sveltejs/adapter-node'
-        versions: ['>=6']
+      # Hold leaflet.markercluster 2 until the Leaflet 2 migration: it ships
+      # Leaflet 2 types, drops MarkerCluster.css and the global factory setup.
+      - dependency-name: leaflet.markercluster
+        versions: ['>=2']
       # svelte-check and typescript-eslint do not support TypeScript 7 yet.
       - dependency-name: typescript
         versions: ['>=7']
