@@ -4,10 +4,14 @@ import { filtersSchema } from '#lib/schemas/filters.js';
 import { safeFtsQuery } from '#lib/server/db/queries/search.js';
 import { safeLocalRedirect } from '#lib/server/security/redirect.js';
 import {
+  categoryIconNames,
   categoryIconSvg,
   isValidCategoryIcon,
-  searchCategoryIcons
+  resolveCategoryIcon,
+  searchCategoryIcons,
+  suggestedCategoryIcons
 } from '#lib/icons/category-icons.js';
+import { legacyCategoryIcons } from '#lib/icons/legacy-icon-names.js';
 import { safeStoragePath } from '#lib/server/storage/paths.js';
 
 const validPlace = {
@@ -90,6 +94,30 @@ describe('trusted icon and storage handling', () => {
     expect(searchCategoryIcons('shooting range')).toContain('target');
     expect(searchCategoryIcons('overlanding')).toContain('truck');
     expect(searchCategoryIcons('urbex')).toContain('warehouse');
+  });
+
+  it('only suggests icons that exist in the packaged Lucide set', () => {
+    const missing = suggestedCategoryIcons.filter((name) => !categoryIconNames.includes(name));
+    expect(missing).toEqual([]);
+  });
+
+  it('maps every legacy Lucide name to an icon that still exists', () => {
+    const broken = Object.entries(legacyCategoryIcons).filter(
+      ([, current]) => !categoryIconNames.includes(current)
+    );
+    expect(broken).toEqual([]);
+  });
+
+  it('keeps categories saved under renamed Lucide icons working', () => {
+    expect(isValidCategoryIcon('bike')).toBe(true);
+    expect(resolveCategoryIcon('bike')).toBe('person-cycling');
+    expect(resolveCategoryIcon('accessibility')).toBe('person-wheelchair-mobility');
+    expect(resolveCategoryIcon('coffee')).toBe('coffee');
+    expect(resolveCategoryIcon('not-an-icon')).toBeUndefined();
+    expect(categoryIconSvg('bike')).toBe(categoryIconSvg('person-cycling'));
+    expect(categoryIconSvg('bike')).not.toBe(categoryIconSvg('pin'));
+    expect(searchCategoryIcons('bike')).toContain('person-cycling');
+    expect(searchCategoryIcons('square parking')).toContain('square-letter-p');
   });
 
   it('rejects filenames and traversal paths outside generated storage names', () => {

@@ -1,4 +1,5 @@
 import iconNodes from 'lucide-static/icon-nodes.json';
+import { legacyCategoryIcons } from './legacy-icon-names.js';
 
 type IconNode = [string, Record<string, string>];
 const icons = iconNodes as unknown as Record<string, IconNode[]>;
@@ -63,7 +64,7 @@ export const suggestedCategoryIcons = [
   'dice-5',
   'drama',
   'guitar',
-  'music',
+  'eighth-notes',
   'headphones',
   'palette',
   'waves-horizontal',
@@ -71,7 +72,7 @@ export const suggestedCategoryIcons = [
   'ship',
   'anchor',
   'kayak',
-  'building-2',
+  'building-complex',
   'building',
   'house',
   'warehouse',
@@ -94,7 +95,7 @@ export const suggestedCategoryIcons = [
   'ghost',
   'beer',
   'ice-cream-bowl',
-  'bike',
+  'person-cycling',
   'motorbike',
   'car-front',
   'truck',
@@ -104,13 +105,13 @@ export const suggestedCategoryIcons = [
   'train-front',
   'plane',
   'fuel',
-  'square-parking',
+  'square-letter-p',
   'hospital',
   'ambulance',
   'heart-pulse',
   'pill',
   'dumbbell',
-  'accessibility',
+  'person-wheelchair-mobility',
   'baby',
   'shield',
   'siren',
@@ -129,6 +130,20 @@ export const suggestedCategoryIcons = [
 
 export const categoryIconNames = Object.freeze(Object.keys(icons).sort());
 
+/** Returns the current Lucide name for an icon, following renamed legacy names. */
+export function resolveCategoryIcon(name: string): string | undefined {
+  if (Object.hasOwn(icons, name)) return name;
+  if (!Object.hasOwn(legacyCategoryIcons, name)) return undefined;
+  const current = legacyCategoryIcons[name];
+  return Object.hasOwn(icons, current) ? current : undefined;
+}
+
+// Old names stay searchable, so typing "bike" still finds person-cycling.
+const legacyNamesByIcon = new Map<string, string[]>();
+for (const [legacy, current] of Object.entries(legacyCategoryIcons)) {
+  legacyNamesByIcon.set(current, [...(legacyNamesByIcon.get(current) ?? []), legacy]);
+}
+
 const iconAliases: Record<string, string> = {
   target: 'shooting range gun firearms archery bullseye',
   crosshair: 'shooting range gun firearms tactical',
@@ -138,14 +153,14 @@ const iconAliases: Record<string, string> = {
   mountain: 'overlanding offroad trail hiking outdoors',
   warehouse: 'urbex abandoned industrial exploration',
   factory: 'urbex abandoned industrial exploration',
-  'building-2': 'urbex abandoned city urban exploration',
+  'building-complex': 'urbex abandoned city urban exploration',
   flashlight: 'urbex cave abandoned exploration night',
   'brick-wall': 'ruins abandoned historic urbex',
   castle: 'ruins historic fort palace',
   'tent-tree': 'camping campground outdoors campsite',
   footprints: 'hiking walking trail trek',
   'waves-horizontal': 'beach swimming water surf',
-  'square-parking': 'parking garage car lot',
+  'square-letter-p': 'parking garage car lot',
   fuel: 'gas petrol charging service station',
   utensils: 'restaurant food dining',
   coffee: 'cafe coffee shop',
@@ -159,7 +174,7 @@ const iconAliases: Record<string, string> = {
   dumbbell: 'gym fitness exercise',
   'book-open': 'bookstore books reading',
   library: 'books reading study',
-  music: 'concert venue live music',
+  'eighth-notes': 'concert venue live music',
   theater: 'cinema movies performance',
   ticket: 'event venue attraction',
   'paw-print': 'pet animal veterinary',
@@ -169,7 +184,7 @@ const iconAliases: Record<string, string> = {
   'bus-front': 'bus station transit',
   ship: 'port ferry cruise marina',
   sailboat: 'marina boating sailing',
-  bike: 'cycling bicycle trail',
+  'person-cycling': 'cycling bicycle trail',
   motorbike: 'motorcycle riding',
   'graduation-cap': 'college university education',
   school: 'education classroom',
@@ -207,7 +222,8 @@ export function searchCategoryIcons(query: string, limit = 36): string[] {
 
   return categoryIconNames
     .map((name) => {
-      const searchable = `${name} ${iconAliases[name] ?? ''}`;
+      const legacyNames = legacyNamesByIcon.get(name)?.join(' ') ?? '';
+      const searchable = `${name} ${iconAliases[name] ?? ''} ${legacyNames}`;
       const scores = terms.map((term) =>
         Math.max(...searchable.split(/\s+/).map((word) => fuzzyScore(word, term)))
       );
@@ -231,11 +247,11 @@ function escapeAttribute(value: string): string {
 }
 
 export function isValidCategoryIcon(name: string): boolean {
-  return Object.hasOwn(icons, name);
+  return resolveCategoryIcon(name) !== undefined;
 }
 
 export function categoryIconSvg(name: string): string {
-  const nodes = icons[name] ?? icons['pin'];
+  const nodes = icons[resolveCategoryIcon(name) ?? 'pin'];
   const body = nodes
     .map(([element, attributes]) => {
       const safeElement = [

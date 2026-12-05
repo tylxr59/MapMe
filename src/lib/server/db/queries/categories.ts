@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { categoryIconSvg } from '#lib/icons/category-icons.js';
+import { categoryIconSvg, resolveCategoryIcon } from '#lib/icons/category-icons.js';
 import type { CategoryDTO } from '#lib/types/index.js';
 import { getDatabase } from '../driver';
 
@@ -17,7 +17,7 @@ export function mapCategory(row: CategoryRow): CategoryDTO {
   return {
     id: row.id,
     name: row.name,
-    iconName: row.icon_name,
+    iconName: resolveCategoryIcon(row.icon_name) ?? row.icon_name,
     iconSvg: categoryIconSvg(row.icon_name),
     color: row.color,
     sortOrder: row.sort_order,

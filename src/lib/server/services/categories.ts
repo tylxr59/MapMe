@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { isValidCategoryIcon } from '#lib/icons/category-icons.js';
+import { resolveCategoryIcon } from '#lib/icons/category-icons.js';
 import { normalizeName } from '#lib/schemas/common.js';
 import type { z } from 'zod';
 import type { categorySchema } from '#lib/schemas/category.js';
@@ -9,7 +9,8 @@ import { listCategories } from '#lib/server/db/queries/categories.js';
 type CategoryInput = z.infer<typeof categorySchema>;
 
 export function saveCategory(input: CategoryInput) {
-  if (!isValidCategoryIcon(input.iconName)) throw new Error('Unknown Lucide icon');
+  const iconName = resolveCategoryIcon(input.iconName);
+  if (!iconName) throw new Error('Unknown Lucide icon');
   const id = input.id ?? randomUUID();
   const now = new Date().toISOString();
   transaction((database) => {
@@ -23,7 +24,7 @@ export function saveCategory(input: CategoryInput) {
         .run(
           input.name,
           normalizeName(input.name),
-          input.iconName,
+          iconName,
           input.color.toUpperCase(),
           input.sortOrder,
           now,
@@ -41,7 +42,7 @@ export function saveCategory(input: CategoryInput) {
           id,
           input.name,
           normalizeName(input.name),
-          input.iconName,
+          iconName,
           input.color.toUpperCase(),
           input.sortOrder,
           now,
