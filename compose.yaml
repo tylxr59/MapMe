@@ -1,0 +1,12 @@
+services:
+  mapme:
+    image: ghcr.io/tylxr59/mapme:latest
+    container_name: mapme
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - mapme-data:/data
+
+volumes:
+  mapme-data:

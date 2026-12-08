@@ -8,10 +8,11 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/tylxr59/MapMe/issues</Support>
   <Project>https://github.com/tylxr59/MapMe</Project>
-  <Overview>A concise, single-user map for saving and organizing interesting places.</Overview>
+  <Overview>A private, self-hosted map for saving and organizing the places you want to remember. Open the WebUI after starting to run first-run setup.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/tylxr59/MapMe/main/unraid/mapme.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/tylxr59/MapMe/main/static/icons/app-192.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>
