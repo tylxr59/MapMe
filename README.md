@@ -29,20 +29,35 @@ MapMe is a personal place-bookmarking app built around a map. Save restaurants, 
 
 ## Quick start
 
+Open `http://your-server:3000` after starting to finish first-run setup in the browser (no environment variables needed). Finish setup before exposing MapMe to an untrusted network, and never point two containers at the same `/data` directory.
+
+### Docker
+
 ```sh
 docker run -d --name mapme --restart unless-stopped \
   -p 3000:3000 -v mapme-data:/data \
   ghcr.io/tylxr59/mapme:latest
 ```
 
-A [`compose.yaml`](compose.yaml) is included if you prefer Docker Compose. Open `http://localhost:3000` and finish first-run setup in the browser (no environment variables needed). Finish setup before exposing MapMe to an untrusted network, and never point two containers at the same `/data` directory.
+### Docker Compose
 
-On **Unraid**, grab the template from the Unraid terminal, then add **MapMe** under **Docker → Add Container**:
+Uses the [`compose.yaml`](compose.yaml) in this repo:
+
+```sh
+curl -O https://raw.githubusercontent.com/tylxr59/MapMe/main/compose.yaml
+docker compose up -d
+```
+
+### Unraid
+
+Download the template from the Unraid terminal:
 
 ```sh
 wget -O /boot/config/plugins/dockerMan/templates-user/my-mapme.xml \
   https://raw.githubusercontent.com/tylxr59/MapMe/main/unraid/mapme.xml
 ```
+
+Then go to **Docker → Add Container**, choose **MapMe** from the **Template** dropdown, and click **Apply**.
 
 See [docs/deployment.md](docs/deployment.md) for manual Unraid setup, Nginx Proxy Manager / reverse proxy config, environment variables, and CLI backup restores.
 
