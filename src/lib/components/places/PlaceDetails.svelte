@@ -1,23 +1,22 @@
 <script lang="ts">
-  import {
-    Archive,
-    CalendarDays,
-    Camera,
-    Check,
-    Copy,
-    Download,
-    ExternalLink,
-    Heart,
-    ImagePlus,
-    Link2,
-    MapPin,
-    Navigation,
-    NotebookPen,
-    PenLine,
-    Star,
-    Trash2,
-    X
-  } from '@lucide/svelte';
+  import CategoryIcon from '#lib/components/categories/CategoryIcon.svelte';
+  import Archive from '@lucide/svelte/icons/archive';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import Camera from '@lucide/svelte/icons/camera';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Download from '@lucide/svelte/icons/download';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Heart from '@lucide/svelte/icons/heart';
+  import ImagePlus from '@lucide/svelte/icons/image-plus';
+  import Link2 from '@lucide/svelte/icons/link-2';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import Navigation from '@lucide/svelte/icons/navigation';
+  import NotebookPen from '@lucide/svelte/icons/notebook-pen';
+  import PenLine from '@lucide/svelte/icons/pen-line';
+  import Star from '@lucide/svelte/icons/star';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
   import { onDestroy } from 'svelte';
   import type { PlaceDetail } from '#lib/types/index.js';
 
@@ -170,27 +169,9 @@
     <div class="hero-art">
       {#if cover}
         <img class="cover" src={cover.thumbnailUrl} alt="" />
-      {:else}
-        <svg
-          class="contours"
-          viewBox="0 0 440 160"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-        >
-          <g fill="none" stroke="currentColor" stroke-width="1.1">
-            <path d="M-20 120c60-30 110-10 160-30s90-70 160-60 110 40 160 20" />
-            <path d="M-20 140c70-24 120-4 170-22s100-60 160-50 100 40 150 22" />
-            <path d="M-20 100c50-34 100-20 150-40s80-70 150-62 120 34 180 14" />
-            <path d="M-20 80c40-30 90-30 130-46s80-52 140-48 120 26 210 8" />
-            <path d="M-20 160c80-18 130 0 180-14s110-44 170-38 90 30 130 20" />
-            <path d="M-20 60c40-24 80-34 120-44s70-40 130-38 130 18 230 2" />
-            <ellipse cx="330" cy="58" rx="40" ry="18" />
-            <ellipse cx="330" cy="58" rx="22" ry="9" />
-          </g>
-        </svg>
       {/if}
     </div>
-    <span class="category-badge">{@html place.category.iconSvg}</span>
+    <span class="category-badge"><CategoryIcon category={place.category} /></span>
     <button type="button" onclick={onclose} class="close" aria-label="Close details">
       <X size={18} />
     </button>
@@ -369,19 +350,18 @@
   .hero {
     position: relative;
     flex: 0 0 auto;
-    height: 8.5rem;
-    background:
-      radial-gradient(
-        120% 140% at 85% 20%,
-        color-mix(in srgb, var(--category) 55%, transparent),
-        transparent 60%
-      ),
-      linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--category) 30%, var(--cream)),
-        color-mix(in srgb, var(--category) 70%, #1a140a)
-      );
-    color: color-mix(in srgb, white 45%, transparent);
+    height: 4rem;
+  }
+  .hero:not(.has-cover) .close {
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+  }
+  .hero:not(.has-cover) .category-badge {
+    bottom: -0.5rem;
+    background: color-mix(in srgb, var(--category) 14%, var(--cream));
+    color: color-mix(in srgb, var(--category) 85%, var(--text));
+    box-shadow: none;
+    border: none;
   }
   .hero.has-cover {
     height: 12rem;
@@ -404,12 +384,6 @@
     display: block;
     object-fit: cover;
   }
-  .contours {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
   .category-badge {
     position: absolute;
     z-index: 1;
@@ -420,11 +394,10 @@
     display: grid;
     place-items: center;
     border: 3px solid var(--cream);
-    border-radius: 1.05rem;
+    border-radius: 50%;
     background: var(--category);
     color: white;
     box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--category) 70%, #000);
-    transform: rotate(-4deg);
   }
   .category-badge :global(svg) {
     width: 1.5rem;
@@ -460,26 +433,24 @@
     gap: 1.35rem;
     padding: 0 1.25rem 1.25rem;
   }
-  .hero.has-cover + .body .title-block,
   .title-block {
+    padding-top: 1.5rem;
+  }
+  .hero.has-cover + .body .title-block {
     padding-top: 2.1rem;
   }
   .eyebrow {
     color: color-mix(in srgb, var(--category) 70%, var(--text));
-    font-size: 0.7rem;
-    font-weight: 650;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+    font-weight: 620;
   }
   h2 {
     display: -webkit-box;
     overflow: hidden;
     margin: 0.3rem 0 0;
-    font-family: var(--font-display);
-    font-size: 1.85rem;
-    font-weight: 560;
-    font-variation-settings: 'opsz' 96;
-    letter-spacing: -0.012em;
+    font-size: 1.65rem;
+    font-weight: 680;
+    letter-spacing: -0.035em;
     line-height: 1.08;
     text-wrap: balance;
     -webkit-box-orient: vertical;
@@ -565,12 +536,12 @@
     box-shadow: 0 8px 18px -8px var(--brand);
   }
   .action.favorite.active {
-    color: color-mix(in srgb, var(--marigold) 75%, var(--text));
+    color: var(--favorite);
   }
   .action.favorite.active .action-icon {
-    border-color: var(--marigold);
-    background: var(--marigold-soft);
-    color: var(--marigold);
+    border-color: transparent;
+    background: color-mix(in srgb, var(--favorite) 12%, var(--cream));
+    color: var(--favorite);
     animation: pop 360ms var(--ease-spring);
   }
   .action:disabled {
@@ -594,10 +565,8 @@
     gap: 0.4rem;
     margin: 0;
     color: var(--ink-muted);
-    font-size: 0.7rem;
-    font-weight: 650;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+    font-weight: 620;
   }
   .muted {
     color: var(--ink-muted);
@@ -629,9 +598,7 @@
     padding: 0.1rem 0 0.1rem 1rem;
     border-left: 3px solid color-mix(in srgb, var(--category) 60%, var(--line));
     color: var(--text);
-    font-family: var(--font-display);
-    font-size: 1.04rem;
-    font-variation-settings: 'opsz' 18;
+    font-size: 0.95rem;
     line-height: 1.55;
     white-space: pre-wrap;
   }
@@ -668,7 +635,6 @@
     border-radius: var(--radius-sm);
     background: var(--surface-muted);
     color: var(--text-secondary);
-    font-family: var(--font-display);
     font-weight: 600;
   }
   .link-copy {

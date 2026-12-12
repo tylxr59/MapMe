@@ -1,153 +1,117 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import Coffee from '@lucide/svelte/icons/coffee';
+  import Mountain from '@lucide/svelte/icons/mountain';
+  import Utensils from '@lucide/svelte/icons/utensils';
   import BrandMark from './BrandMark.svelte';
 
-  let { children }: { children?: Snippet } = $props();
-
   const pins = [
-    { x: 20, y: 18, color: '#E76F51', delay: 0 },
-    { x: 61, y: 24, color: '#2A9D8F', delay: 120 },
-    { x: 40, y: 38, color: '#F4A261', delay: 240 },
-    { x: 80, y: 46, color: '#457B9D', delay: 360 },
-    { x: 86, y: 12, color: '#8E7DBE', delay: 480 }
+    { x: 24, y: 43, color: '#e76846', icon: Utensils },
+    { x: 56, y: 30, color: '#176bef', icon: Coffee },
+    { x: 74, y: 57, color: '#129973', icon: Mountain }
   ];
 </script>
 
 <aside class="atlas" aria-hidden="true">
-  <svg class="contours" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
-    <g fill="none" stroke="currentColor" stroke-width="1.2">
-      {#each Array.from({ length: 14 }, (_, index) => index) as ring (ring)}
-        <ellipse
-          cx="380"
-          cy="260"
-          rx={30 + ring * 34}
-          ry={18 + ring * 22}
-          transform="rotate(-18 380 260)"
-        />
-      {/each}
-      {#each Array.from({ length: 9 }, (_, index) => index) as ring (ring)}
-        <ellipse
-          cx="120"
-          cy="640"
-          rx={24 + ring * 30}
-          ry={16 + ring * 20}
-          transform="rotate(24 120 640)"
-        />
-      {/each}
+  <svg class="streets" viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <pattern id="blocks" width="100" height="70" patternUnits="userSpaceOnUse">
+        <rect width="100" height="70" fill="#e4ecf7" />
+        <path d="M0 0H100V70H0ZM50 0V70" fill="none" stroke="#fff" stroke-width="7" />
+      </pattern>
+    </defs>
+    <g transform="rotate(-24 300 400)">
+      <rect x="-300" y="-300" width="1200" height="1500" fill="url(#blocks)" />
+      <path fill="#bce8d4" d="M4 144H196V276H4ZM404 424H596V626H404ZM104 494H246V626H104Z" />
+      <path
+        d="M-100 525Q90 425 215 464T450 330 800 225"
+        fill="none"
+        stroke="#a0d6ff"
+        stroke-width="88"
+      />
+      <path
+        d="M-200 280H900M300 -200V980M-100 150 600 800"
+        fill="none"
+        stroke="#fff"
+        stroke-width="16"
+      />
     </g>
-    <path
-      d="M600 720 C 540 620, 470 540, 450 440 S 400 310, 380 260"
-      fill="none"
-      stroke="#E0532B"
-      stroke-width="2.5"
-      stroke-dasharray="2 9"
-      stroke-linecap="round"
-    />
   </svg>
   {#each pins as pin (pin.x)}
-    <span
-      class="pin"
-      style:left={`${pin.x}%`}
-      style:top={`${pin.y}%`}
-      style:--pin={pin.color}
-      style:animation-delay={`${pin.delay}ms`}
-    ></span>
+    {@const Icon = pin.icon}
+    <span class="pin" style:left={pin.x + '%'} style:top={pin.y + '%'} style:background={pin.color}>
+      <Icon size={23} />
+    </span>
   {/each}
-  <div class="copy">
-    <span class="brand"><BrandMark size={40} /> MapMe</span>
-    {#if children}{@render children()}{:else}
-      <p class="tagline">Every place worth<br /><em>remembering.</em></p>
-    {/if}
-  </div>
+  <span class="brand"><BrandMark size={38} />MapMe</span>
+  <p class="tagline">Your favorite places,<br />all on one map.</p>
 </aside>
 
 <style>
   .atlas {
     position: relative;
+    isolation: isolate;
     overflow: hidden;
     display: flex;
-    align-items: flex-end;
-    padding: clamp(2rem, 5vw, 3.5rem);
-    background:
-      radial-gradient(90% 70% at 70% 30%, #2b6a50 0%, transparent 70%),
-      linear-gradient(160deg, #1e4d3b, #10291f);
-    color: #f6f3ea;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: clamp(2rem, 4vw, 4.5rem);
+    background: var(--brand-soft);
   }
-  .contours {
+  .streets,
+  .atlas::after {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    color: #f6f3ea1f;
+    z-index: -1;
+  }
+  .atlas::after {
+    content: '';
+    background: linear-gradient(var(--brand-soft), transparent 27% 56%, var(--brand-soft) 89%);
   }
   .pin {
     position: absolute;
-    width: 26px;
-    height: 26px;
-    border: 2.5px solid #fffdf8;
-    border-radius: 50% 50% 50% 3px;
-    background: var(--pin);
-    box-shadow: -3px 8px 14px -4px #00000080;
-    transform: rotate(-45deg);
-    animation: drop 700ms var(--ease-spring) both;
-  }
-  .pin::after {
-    content: '';
-    position: absolute;
-    inset: 6px;
-    border-radius: 50%;
-    background: #fffdf8;
-  }
-  .copy {
-    position: relative;
+    width: 3.45rem;
+    height: 3.45rem;
     display: grid;
-    gap: 1.25rem;
+    place-items: center;
+    color: white;
+    border: 4px solid white;
+    border-radius: 50% 50% 50% 22%;
+    box-shadow: -5px 7px 14px #13274833;
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+  .pin :global(svg) {
+    transform: rotate(45deg);
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
-    font-family: var(--font-display);
-    font-size: 1.6rem;
-    font-weight: 600;
-    font-variation-settings: 'opsz' 72;
-    letter-spacing: -0.012em;
-  }
-  .brand :global(.brand-mark) {
-    filter: none;
-  }
-  .brand :global(.brand-mark rect) {
-    fill: #f6f3ea1f;
+    gap: 0.65rem;
+    font-weight: 710;
+    font-size: 1.55rem;
+    letter-spacing: -0.035em;
   }
   .tagline {
     margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(2.2rem, 4.2vw, 3.6rem);
-    font-weight: 450;
-    font-variation-settings: 'opsz' 144;
-    letter-spacing: -0.012em;
-    line-height: 1;
+    font-weight: 680;
+    font-size: clamp(2rem, 3.35vw, 3.75rem);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
   }
-  .tagline em {
-    color: #f6b99f;
-    font-style: italic;
-    font-weight: 400;
+  .streets {
+    filter: var(--streets-filter);
   }
-  @media (max-width: 820px) {
-    .pin,
-    .contours path {
+  @media (max-width: 960px) {
+    .tagline,
+    .pin {
       display: none;
     }
-  }
-  @keyframes drop {
-    from {
-      opacity: 0;
-      transform: translateY(-30px) rotate(-45deg) scale(0.6);
+    .atlas {
+      padding: 1.3rem;
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pin {
-      animation: none;
+    .atlas::after {
+      background: linear-gradient(90deg, var(--brand-soft) 28%, transparent);
     }
   }
 </style>

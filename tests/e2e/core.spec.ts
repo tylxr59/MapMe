@@ -226,11 +226,14 @@ test('adds a place with direct coordinates and copies them from its details', as
   await favorite.click();
   const unfavorite = page.getByRole('button', { name: 'Remove from favorites' });
   await expect(unfavorite).toHaveAttribute('aria-pressed', 'true');
+  const favoriteBadge = page.locator('.mapme-marker-wrap.is-selected .mapme-favorite svg');
+  await expect(favoriteBadge).toBeVisible();
   await unfavorite.click();
   await expect(page.getByRole('button', { name: 'Add to favorites' })).toHaveAttribute(
     'aria-pressed',
     'false'
   );
+  await expect(favoriteBadge).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Copy coords' }).click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
@@ -342,4 +345,78 @@ test('follows the browser light and dark color scheme', async ({ page }) => {
   expect(dark.text).not.toBe(light.text);
   expect(light.tileFilter).toBe('none');
   expect(dark.tileFilter).not.toBe('none');
+});
+
+test('combines list, category and search filters without losing sort order', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Sort places').selectOption('name_asc');
+  await expect(page).toHaveURL(/sort=name_asc/);
+  await page.getByLabel('Filter by list').selectOption({ label: 'Saved for later' });
+  await expect(page).toHaveURL(/lists=/);
+  await page
+    .getByRole('navigation', { name: 'Map categories' })
+    .getByRole('link', { name: 'Other' })
+    .click();
+  await expect(page).toHaveURL(/categories=/);
+  const search = page.getByRole('textbox', { name: 'Search places' });
+  await search.fill('Lookout');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/q=Lookout/);
+  await expect(page.getByLabel('Sort places')).toHaveValue('name_asc');
+  await expect(page.locator('.place-row')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Favorites' }).click();
+  await expect(page.getByText('No matching places')).toBeVisible();
+  await page.getByRole('link', { name: 'Clear search and filters' }).click();
+  await expect(page.locator('.place-row')).toHaveCount(1);
+});
+
+test('keeps mobile actions separate and the selected pin above the sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Open sidebar' });
+  const add = page.getByRole('button', { name: 'Add place' });
+  const header = await page.locator('.mobile-launcher').boundingBox();
+  expect(header!.x + header!.width).toBeLessThan((await add.boundingBox())!.x);
+  await open.click();
+  await page.locator('.place-row').first().click();
+  await expect(page.getByRole('button', { name: 'Close details' })).toBeVisible();
+  const marker = page.locator('.mapme-marker-wrap.is-selected');
+  await expect(marker).toBeVisible();
+  await expect
+    .poll(async () => {
+      const pin = await marker.boundingBox();
+      const sheet = await page.locator('.panel').boundingBox();
+      return !!pin && !!sheet && pin.y > 0 && pin.y + pin.height < sheet.y;
+    })
+    .toBe(true);
+});
+
+test('remembers a theme override and can return to the system theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const footer = page.locator('.sidebar-footer');
+  const system = footer.getByRole('radio', { name: 'Use system theme' });
+  const light = footer.getByRole('radio', { name: 'Light mode' });
+  const dark = footer.getByRole('radio', { name: 'Dark mode' });
+  const tiles = page.locator('.leaflet-tile-pane');
+  await expect(system).toBeChecked();
+  await expect(tiles).toHaveCSS('filter', 'none');
+  await dark.check();
+  await expect(tiles).not.toHaveCSS('filter', 'none');
+  await footer.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'General settings' })).toBeVisible();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await page.getByRole('link', { name: 'Back to map' }).click();
+  await expect(dark).toBeChecked();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await light.check();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(tiles).toHaveCSS('filter', 'none');
+  await system.check();
+  await expect(tiles).not.toHaveCSS('filter', 'none');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(tiles).toHaveCSS('filter', 'none');
 });

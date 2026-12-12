@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { ArrowRight, Check, Database, LockKeyhole, Network, ShieldCheck } from '@lucide/svelte';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import Network from '@lucide/svelte/icons/network';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import AtlasPanel from '#lib/components/brand/AtlasPanel.svelte';
 
   let { data, form } = $props();
@@ -10,22 +13,18 @@
 <svelte:head><title>Set up MapMe</title></svelte:head>
 
 <main class="setup-shell">
-  <AtlasPanel>
-    <p class="atlas-tagline">A private atlas<br />for the places<br /><em>you love.</em></p>
-  </AtlasPanel>
+  <AtlasPanel />
   <section class="setup-card">
     <header>
-      <span class="eyebrow">First-run setup · 2 quick choices</span>
       <h1>Make MapMe yours</h1>
-      <p>Your choices stay in the <code>/data</code> volume with the rest of your MapMe data.</p>
+      <p>Choose the address and sign-in method for your map.</p>
     </header>
 
     <form method="POST">
       <fieldset>
-        <legend><Network size={19} /> How you reach MapMe</legend>
+        <legend><Network size={19} /> Map address</legend>
         <p class="hint">
-          This was detected from your browser. Change it if you will use a reverse proxy or a
-          different address.
+          Use the address you’ll open in your browser, including any reverse proxy.
         </p>
         <label for="origin">Public address</label>
         <input
@@ -118,25 +117,6 @@
         {/if}
       </fieldset>
 
-      <section class="included">
-        <div>
-          <Database size={18} /><span>
-            <strong>Local by default</strong>Your places and uploads stay under
-            <code>/data</code>.
-          </span>
-        </div>
-        <div>
-          <Check size={18} /><span>
-            <strong>Map included</strong>OSM tiles use MapMe's private caching proxy.
-          </span>
-        </div>
-        <div>
-          <Check size={18} /><span>
-            <strong>Search included</strong>Address search is ready without an API key.
-          </span>
-        </div>
-      </section>
-
       {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
       <button type="submit">Finish setup <ArrowRight size={18} /></button>
     </form>
@@ -151,25 +131,12 @@
     min-height: 100dvh;
     display: grid;
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    background: var(--cream) var(--grain);
+    background: var(--cream);
   }
   .setup-shell :global(.atlas) {
     position: sticky;
     top: 0;
     height: 100dvh;
-  }
-  .atlas-tagline {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: clamp(2rem, 3.6vw, 3.2rem);
-    font-weight: 450;
-    font-variation-settings: 'opsz' 144;
-    letter-spacing: -0.012em;
-    line-height: 1.02;
-  }
-  .atlas-tagline em {
-    color: #f6b99f;
-    font-weight: 400;
   }
   .setup-card {
     width: min(100%, 46rem);
@@ -180,20 +147,11 @@
   header {
     margin-bottom: 2.25rem;
   }
-  .eyebrow {
-    color: var(--vermilion);
-    font-size: 0.72rem;
-    font-weight: 650;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
   h1 {
     margin: 0.5rem 0 0.6rem;
-    font-family: var(--font-display);
     font-size: clamp(2rem, 5vw, 2.8rem);
-    font-weight: 560;
-    font-variation-settings: 'opsz' 120;
-    letter-spacing: -0.012em;
+    font-weight: 680;
+    letter-spacing: -0.035em;
     line-height: 1.02;
   }
   header p,
@@ -202,20 +160,14 @@
     color: var(--text-secondary);
     line-height: 1.55;
   }
-  code {
-    padding: 0.1rem 0.35rem;
-    border-radius: var(--radius-xs);
-    background: var(--surface-muted);
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-  }
   form {
     display: grid;
     gap: 1.5rem;
   }
   fieldset {
     margin: 0;
-    padding: 1.35rem;
+    min-width: 0;
+    padding: 1.15rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface-raised);
@@ -265,16 +217,15 @@
   }
   .choices {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: 1fr;
     gap: 0.6rem;
   }
   .choices label {
     position: relative;
     display: flex;
-    align-items: flex-start;
     gap: 0.65rem;
-    min-height: 6.4rem;
-    padding: 0.95rem;
+    align-items: center;
+    padding: 0.75rem 0.9rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--cream);
@@ -298,7 +249,7 @@
   }
   .choices span {
     display: grid;
-    gap: 0.35rem;
+    gap: 0.15rem;
     align-content: start;
   }
   .choices strong {
@@ -329,33 +280,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.8rem;
     margin-top: 1rem;
-  }
-  .included {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-    padding: 0.25rem 0.25rem 0;
-  }
-  .included div {
-    display: flex;
-    gap: 0.6rem;
-    color: var(--brand-text);
-  }
-  .included div :global(svg) {
-    flex: 0 0 auto;
-    margin-top: 0.1rem;
-  }
-  .included span {
-    display: grid;
-    gap: 0.15rem;
-    color: var(--text-secondary);
-    font-size: 0.78rem;
-    line-height: 1.4;
-  }
-  .included strong {
-    color: var(--text);
-    font-size: 0.84rem;
-    font-weight: 600;
   }
   button {
     display: flex;
@@ -403,12 +327,10 @@
     .setup-shell :global(.atlas) {
       position: relative;
       height: auto;
-      min-height: 14rem;
     }
   }
   @media (max-width: 650px) {
     .choices,
-    .included,
     .two-column {
       grid-template-columns: 1fr;
     }

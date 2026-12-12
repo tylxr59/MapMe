@@ -1,16 +1,14 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import {
-    AlertTriangle,
-    CheckCircle2,
-    ChevronDown,
-    ListChecks,
-    LockKeyhole,
-    Plus,
-    Save,
-    Trash2,
-    X
-  } from '@lucide/svelte';
+  import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+  import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Save from '@lucide/svelte/icons/save';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
 
   let { data, form } = $props();
   let showCreate = $state(false);
@@ -150,7 +148,7 @@
   h1 {
     margin: 0;
     font-size: clamp(1.7rem, 3vw, 2.15rem);
-    letter-spacing: -0.012em;
+    letter-spacing: -0.035em;
   }
   .heading-actions {
     gap: 1.25rem;
@@ -207,7 +205,7 @@
   }
   .create-card {
     gap: 0.85rem;
-    border: 1px solid color-mix(in srgb, var(--green-700) 38%, var(--line));
+    border: 1px solid color-mix(in srgb, var(--brand-text) 38%, var(--line));
     border-radius: 1rem;
     margin-bottom: 1.5rem;
     padding: 1rem;
@@ -268,7 +266,7 @@
     place-items: center;
     border-radius: 50%;
     background: var(--surface-selected);
-    color: var(--green-800);
+    color: var(--brand-text);
   }
   .list-summary {
     min-width: 0;
@@ -298,7 +296,7 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    color: var(--green-800);
+    color: var(--brand-text);
     font-size: 0.75rem;
     font-weight: 600;
   }

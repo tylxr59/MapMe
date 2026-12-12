@@ -22,7 +22,7 @@ export const load: PageServerLoad = ({ url }) => {
     favorite: url.searchParams.get('favorite') ?? undefined,
     archived: url.searchParams.get('archived') ?? undefined,
     ratingMin: url.searchParams.get('ratingMin') ?? null,
-    sort: 'rating_desc'
+    sort: url.searchParams.get('sort') ?? 'rating_desc'
   });
   return {
     categories: listCategories(),

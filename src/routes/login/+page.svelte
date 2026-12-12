@@ -1,6 +1,8 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { ArrowRight, LoaderCircle, LockKeyhole } from '@lucide/svelte';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import AtlasPanel from '#lib/components/brand/AtlasPanel.svelte';
   let { form } = $props();
   let submitting = $state(false);
@@ -14,7 +16,7 @@
     <div class="inner">
       <span class="eyebrow">Welcome back</span>
       <h1>Sign in to your map</h1>
-      <p>Your saved places are protected by a shared administrator password.</p>
+      <p>Enter your password to access your saved places.</p>
       <form
         method="POST"
         use:enhance={() => {
@@ -53,7 +55,7 @@
     min-height: 100dvh;
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(22rem, 1fr);
-    background: var(--cream) var(--grain);
+    background: var(--cream);
   }
   .auth-form {
     display: grid;
@@ -65,7 +67,7 @@
     animation: rise 480ms var(--ease-out) both;
   }
   .eyebrow {
-    color: var(--vermilion);
+    color: var(--brand-text);
     font-size: 0.72rem;
     font-weight: 650;
     letter-spacing: 0.1em;
@@ -73,11 +75,9 @@
   }
   h1 {
     margin: 0.5rem 0 0.6rem;
-    font-family: var(--font-display);
     font-size: 2.3rem;
-    font-weight: 560;
-    font-variation-settings: 'opsz' 96;
-    letter-spacing: -0.012em;
+    font-weight: 680;
+    letter-spacing: -0.035em;
     line-height: 1.05;
   }
   p {
@@ -166,16 +166,10 @@
       transform: translateY(10px);
     }
   }
-  @media (max-width: 820px) {
+  @media (max-width: 960px) {
     .auth-shell {
       grid-template-columns: 1fr;
       grid-template-rows: auto 1fr;
-    }
-    .auth-shell :global(.atlas) {
-      min-height: 15rem;
-    }
-    .auth-shell :global(.atlas .tagline) {
-      font-size: 2rem;
     }
     .auth-form {
       place-items: start center;

@@ -1,16 +1,30 @@
 <script lang="ts">
-  import { Archive, Heart, Search, SlidersHorizontal, Star, X } from '@lucide/svelte';
+  import CategoryIcon from '#lib/components/categories/CategoryIcon.svelte';
+  import Archive from '@lucide/svelte/icons/archive';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Folder from '@lucide/svelte/icons/folder';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import Heart from '@lucide/svelte/icons/heart';
+  import Search from '@lucide/svelte/icons/search';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+  import Star from '@lucide/svelte/icons/star';
+  import X from '@lucide/svelte/icons/x';
   import type { CategoryDTO, PlaceFilters, PlaceListDTO } from '#lib/types/index.js';
+  import { goto } from '$app/navigation';
+  import { categoryUrl, filterUrl } from './links';
   let {
     filters,
     categories,
-    lists
-  }: { filters: PlaceFilters; categories: CategoryDTO[]; lists: PlaceListDTO[] } = $props();
+    lists,
+    expanded = $bindable(false)
+  }: {
+    expanded?: boolean;
+    filters: PlaceFilters;
+    categories: CategoryDTO[];
+    lists: PlaceListDTO[];
+  } = $props();
 
-  // svelte-ignore state_referenced_locally
-  let expanded = $state(
-    filters.categoryIds.length > 0 || filters.ratingMin !== null || filters.archived
-  );
+  const selectedList = $derived(lists.find((list) => filters.listIds.includes(list.id)));
   const advancedCount = $derived(
     filters.categoryIds.length + (filters.ratingMin !== null ? 1 : 0) + (filters.archived ? 1 : 0)
   );
@@ -21,54 +35,23 @@
       advancedCount > 0
   );
 
-  type FilterState = {
-    query: string;
-    listIds: string[];
-    categoryIds: string[];
-    favorite: boolean;
-    archived: boolean;
-    ratingMin: number | null;
-  };
-
-  function current(): FilterState {
-    return {
-      query: filters.query,
-      listIds: filters.listIds,
-      categoryIds: filters.categoryIds,
-      favorite: filters.favorite === true,
-      archived: filters.archived,
-      ratingMin: filters.ratingMin
-    };
-  }
-
-  function href(change: Partial<FilterState>): string {
-    const next = { ...current(), ...change };
-    const entries: Array<[string, string]> = [];
-    if (next.query) entries.push(['q', next.query]);
-    if (next.listIds.length) entries.push(['lists', next.listIds.join(',')]);
-    if (next.categoryIds.length) entries.push(['categories', next.categoryIds.join(',')]);
-    if (next.favorite) entries.push(['favorite', 'true']);
-    if (next.archived) entries.push(['archived', 'true']);
-    if (next.ratingMin !== null) entries.push(['ratingMin', String(next.ratingMin)]);
-    const search = new URLSearchParams(entries).toString();
-    return search ? `/?${search}` : '/';
-  }
-
-  function toggleCategory(id: string): string {
-    const ids = filters.categoryIds.includes(id)
-      ? filters.categoryIds.filter((value) => value !== id)
-      : [...filters.categoryIds, id];
-    return href({ categoryIds: ids });
+  function href(change: Partial<PlaceFilters>) {
+    return filterUrl(filters, change);
   }
 </script>
 
 <div class="filters">
   <form method="GET" class="search" data-sveltekit-reset="false">
-    <Search size={17} />
+    <Search size={19} />
+    {#if filters.sort !== 'rating_desc'}<input
+        type="hidden"
+        name="sort"
+        value={filters.sort}
+      />{/if}
     <input
       name="q"
       value={filters.query}
-      placeholder="Search your places"
+      placeholder="Search places"
       aria-label="Search places"
       autocomplete="off"
       enterkeyhint="search"
@@ -109,39 +92,42 @@
       aria-controls="advanced-filters"
       title="Filters"
     >
-      <SlidersHorizontal size={16} /><span class="sr-only">Filters</span>
+      <SlidersHorizontal size={18} /><span class="sr-only">Filters</span>
       {#if advancedCount}<span class="count">{advancedCount}</span>{/if}
     </button>
   </form>
 
-  <nav class="chips" aria-label="Lists">
+  <nav class="tabs" aria-label="Lists">
     <a
-      class="chip"
-      href={href({ listIds: [], favorite: false })}
-      aria-current={!filters.listIds.length && filters.favorite !== true ? 'true' : undefined}
+      href={href({ listIds: [], favorite: null })}
+      aria-current={!filters.listIds.length && !filters.favorite ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
-      All
+      <MapPin size={16} /> All places
     </a>
     <a
-      class="chip favorite"
-      href={href({ favorite: filters.favorite !== true })}
-      aria-current={filters.favorite === true ? 'true' : undefined}
+      href={href({ favorite: filters.favorite ? null : true })}
+      aria-current={filters.favorite ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
-      <Heart size={13} fill={filters.favorite === true ? 'currentColor' : 'none'} /> Favorites
+      <Heart size={16} fill={filters.favorite ? 'currentColor' : 'none'} /> Favorites
     </a>
-    {#each lists as list (list.id)}
-      {@const active = filters.listIds.includes(list.id)}
-      <a
-        class="chip"
-        href={href({ listIds: active ? [] : [list.id] })}
-        aria-current={active ? 'true' : undefined}
-        data-sveltekit-reset="false"
+    <label class:active={filters.listIds.length > 0}>
+      <Folder size={16} /><span>{selectedList?.name ?? 'Lists'}</span><ChevronDown size={13} />
+      <select
+        aria-label="Filter by list"
+        value={selectedList?.id ?? ''}
+        onchange={(event) => {
+          const id = event.currentTarget.value;
+          void goto(href({ listIds: id ? [id] : [] }), { reset: false });
+        }}
       >
-        {list.name}
-      </a>
-    {/each}
+        <option value="">All lists</option>
+        {#each lists as list (list.id)}
+          <option value={list.id}>{list.name}</option>
+        {/each}
+      </select>
+    </label>
   </nav>
 
   {#if expanded}
@@ -153,12 +139,12 @@
             {@const active = filters.categoryIds.includes(category.id)}
             <a
               class="chip category"
-              href={toggleCategory(category.id)}
+              href={categoryUrl(filters, category.id)}
               aria-current={active ? 'true' : undefined}
               style:--category={category.color}
               data-sveltekit-reset="false"
             >
-              <span class="glyph">{@html category.iconSvg}</span>{category.name}
+              <span class="glyph"><CategoryIcon {category} /></span>{category.name}
             </a>
           {/each}
         </div>
@@ -201,22 +187,22 @@
 <style>
   .filters {
     display: grid;
-    gap: 0.7rem;
-    padding: 0.6rem 1rem 0.85rem;
+    gap: 0.65rem;
+    padding: 0 1.25rem;
+    grid-template-columns: minmax(0, 1fr);
     border-bottom: 1px solid var(--line);
   }
   .search {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.65rem;
     min-height: 2.85rem;
     margin: 0;
     padding: 0 0.35rem 0 0.85rem;
-    border: 1px solid var(--input-border);
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
-    background: var(--input-bg);
+    background: var(--surface-muted);
     color: var(--ink-muted);
-    box-shadow: inset 0 1px 2px var(--shadow-soft);
     transition:
       border-color 120ms ease,
       box-shadow 120ms ease;
@@ -244,6 +230,14 @@
     background: var(--surface-muted);
     color: var(--text-secondary);
   }
+  .filter-toggle::before {
+    content: '';
+    position: absolute;
+    left: -0.35rem;
+    width: 1px;
+    height: 1.15rem;
+    background: var(--line-strong);
+  }
   .filter-toggle {
     position: relative;
     display: grid;
@@ -260,8 +254,8 @@
   }
   .filter-toggle:hover,
   .filter-toggle.active {
-    background: var(--surface-muted);
-    color: var(--text);
+    background: var(--brand-soft);
+    color: var(--brand-text);
   }
   .count {
     position: absolute;
@@ -274,29 +268,72 @@
     padding: 0 0.25rem;
     border: 2px solid var(--input-bg);
     border-radius: 999px;
-    background: var(--vermilion);
+    background: var(--brand);
     color: white;
     font-size: 0.6rem;
     font-weight: 700;
   }
 
-  .chips {
+  .tabs {
     display: flex;
+    align-items: stretch;
+    justify-content: space-between;
     gap: 0.4rem;
-    margin: 0 -1rem;
-    padding: 0 1rem 0.1rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      #000 1rem,
-      #000 calc(100% - 1.5rem),
-      transparent
-    );
   }
-  .chips::-webkit-scrollbar {
-    display: none;
+  .tabs a,
+  .tabs label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 2.9rem;
+    gap: 0.38rem;
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+    font-weight: 550;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .tabs a {
+    flex-shrink: 0;
+  }
+  .tabs label {
+    max-width: 32%;
+  }
+  .tabs label :global(svg) {
+    flex-shrink: 0;
+  }
+  .tabs span {
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .tabs select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .tabs label:focus-within {
+    outline: 2px solid var(--brand-text);
+  }
+  .tabs :is(a:hover, label:hover, [aria-current], .active) {
+    color: var(--brand-text);
+  }
+  .tabs :is([aria-current], .active)::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--brand);
+  }
+  @media (max-width: 375px) {
+    .tabs a :global(svg),
+    .tabs label :global(svg:first-child) {
+      display: none;
+    }
   }
   .chip {
     display: inline-flex;
@@ -312,7 +349,9 @@
     font-size: 0.8rem;
     font-weight: 550;
     text-decoration: none;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
     transition:
       background 120ms ease,
       border-color 120ms ease,
@@ -327,13 +366,10 @@
     background: var(--text);
     color: var(--paper);
   }
-  .chip.favorite[aria-current='true'] {
-    border-color: var(--marigold);
-    background: var(--marigold);
-    color: #2b1d00;
-  }
-
   .advanced {
+    max-height: 34dvh;
+    overflow: auto;
+    margin: 0 -0.5rem 0.8rem;
     display: grid;
     gap: 0.85rem;
     padding: 0.85rem;
@@ -347,9 +383,14 @@
     gap: 0.45rem;
   }
   .group.row {
-    grid-template-columns: 4.2rem 1fr;
+    grid-template-columns: auto 1fr;
     align-items: center;
     justify-items: start;
+  }
+  @media (max-width: 355px) {
+    .group.row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .group-label {
     color: var(--ink-muted);
@@ -400,7 +441,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.15rem;
-    padding: 0.3rem 0.65rem;
+    padding: 0.3rem 0.48rem;
     border-radius: calc(var(--radius-sm) - 0.15rem);
     color: var(--text-secondary);
     font-size: 0.78rem;

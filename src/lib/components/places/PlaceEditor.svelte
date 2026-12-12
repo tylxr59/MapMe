@@ -1,17 +1,16 @@
 <script lang="ts">
+  import CategoryIcon from '#lib/components/categories/CategoryIcon.svelte';
   import { enhance } from '$app/forms';
-  import {
-    Check,
-    Link2,
-    LoaderCircle,
-    LocateFixed,
-    MapPin,
-    Plus,
-    Search,
-    Star,
-    Trash2,
-    X
-  } from '@lucide/svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import Link2 from '@lucide/svelte/icons/link-2';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import LocateFixed from '@lucide/svelte/icons/locate-fixed';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Search from '@lucide/svelte/icons/search';
+  import Star from '@lucide/svelte/icons/star';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
   import type {
     CategoryDTO,
     PlaceDetail,
@@ -61,7 +60,7 @@
   let rating = $state<number>(place?.rating ?? 0);
   let hoverRating = $state(0);
   let saving = $state(false);
-  const selectedCategory = $derived(categories.find((category) => category.id === categoryId));
+
   const ratingLabels = ['Not rated', 'Meh', 'Okay', 'Good', 'Great', 'Unforgettable'];
   const linksJson = $derived(
     JSON.stringify(links.filter((link) => link.title.trim() || link.url.trim()))
@@ -69,21 +68,22 @@
 
   $effect(() => {
     if (!initialized) {
-      latitude = place?.latitude ?? coordinates.latitude;
-      longitude = place?.longitude ?? coordinates.longitude;
       address = place?.address ?? '';
       links = place?.links.map((link) => ({ title: link.title ?? '', url: link.url })) ?? [];
       initialized = true;
     }
-    if (!place) {
-      latitude = coordinates.latitude;
-      longitude = coordinates.longitude;
-    }
+    latitude = coordinates.latitude;
+    longitude = coordinates.longitude;
   });
 
   function coordinatesChanged() {
-    if (Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))) {
-      oncoordinates({ latitude: Number(latitude), longitude: Number(longitude) });
+    if (
+      Number.isFinite(latitude) &&
+      Math.abs(latitude) <= 90 &&
+      Number.isFinite(longitude) &&
+      Math.abs(longitude) <= 180
+    ) {
+      oncoordinates({ latitude, longitude });
     }
   }
 
@@ -143,16 +143,9 @@
   }
 </script>
 
-<section
-  class="editor"
-  aria-label={place ? 'Edit place' : 'Add a place'}
-  style:--category={selectedCategory?.color ?? 'var(--vermilion)'}
->
+<section class="editor" aria-label={place ? 'Edit place' : 'Add a place'}>
   <header>
-    <div>
-      <span class="eyebrow">{place ? 'Update your place' : 'Pin something memorable'}</span>
-      <h2>{place ? 'Edit place' : 'Add a place'}</h2>
-    </div>
+    <h2>{place ? 'Edit place' : 'Add a place'}</h2>
     <button type="button" class="icon-button" onclick={onclose} aria-label="Close">
       <X size={18} />
     </button>
@@ -208,7 +201,7 @@
                 bind:group={categoryId}
                 required
               />
-              <span class="option-glyph" aria-hidden="true">{@html category.iconSvg}</span>
+              <span class="option-glyph" aria-hidden="true"><CategoryIcon {category} /></span>
               <span class="option-name">{category.name}</span>
             </label>
           {/each}
@@ -273,7 +266,7 @@
               min="-90"
               max="90"
               bind:value={latitude}
-              oninput={coordinatesChanged}
+              oninput={() => queueMicrotask(coordinatesChanged)}
               required
             />
           </label>
@@ -287,7 +280,7 @@
               min="-180"
               max="180"
               bind:value={longitude}
-              oninput={coordinatesChanged}
+              oninput={() => queueMicrotask(coordinatesChanged)}
               required
             />
           </label>
@@ -425,32 +418,14 @@
     flex: 0 0 auto;
     display: flex;
     justify-content: space-between;
-    align-items: start;
-    padding: 1.25rem 1.25rem 1rem;
+    align-items: center;
+    padding: 1rem 1.25rem;
     border-bottom: 1px solid var(--line);
   }
-  header::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 4px;
-    background: var(--category);
-    transition: background 200ms ease;
-  }
-  .eyebrow {
-    color: color-mix(in srgb, var(--category) 75%, var(--text));
-    font-size: 0.7rem;
-    font-weight: 650;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    transition: color 200ms ease;
-  }
   h2 {
-    margin: 0.2rem 0 0;
-    font-family: var(--font-display);
-    font-size: 1.6rem;
-    font-weight: 560;
-    font-variation-settings: 'opsz' 72;
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.1;
   }
@@ -459,11 +434,9 @@
     align-items: center;
     gap: 0.4rem;
     margin: 0;
-    color: var(--ink-muted);
-    font-size: 0.7rem;
-    font-weight: 650;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+    font-weight: 620;
+    color: var(--text);
   }
   .icon-button {
     width: 2.2rem;
@@ -544,10 +517,8 @@
   }
   .name-field input {
     min-height: 3.1rem;
-    font-family: var(--font-display);
-    font-size: 1.3rem;
+    font-size: 1.05rem;
     font-weight: 500;
-    font-variation-settings: 'opsz' 36;
     letter-spacing: -0.01em;
   }
   textarea {
@@ -637,6 +608,7 @@
     background: var(--surface-muted);
   }
   .segmented label {
+    max-width: 100%;
     flex: 1 1 auto;
     position: relative;
     display: block;
@@ -648,6 +620,8 @@
     pointer-events: none;
   }
   .segmented span {
+    overflow: hidden;
+    text-overflow: ellipsis;
     display: block;
     padding: 0.45rem 0.7rem;
     border-radius: calc(var(--radius-md) - 0.2rem);
@@ -738,7 +712,7 @@
   .geocode-results button :global(svg) {
     flex: 0 0 auto;
     margin-top: 0.15rem;
-    color: var(--vermilion);
+    color: var(--brand-text);
   }
   .geocode-results button:hover {
     background: var(--surface-muted);
@@ -762,11 +736,11 @@
     border: 1px solid var(--input-border);
     border-radius: var(--radius-sm);
     background: var(--input-bg);
-    color: var(--vermilion);
+    color: var(--brand-text);
     transition: background 120ms ease;
   }
   .coordinate-lookup:hover {
-    background: var(--vermilion-soft);
+    background: var(--brand-soft);
   }
   .coordinate-lookup:disabled {
     opacity: 0.55;
@@ -982,7 +956,7 @@
   }
   @media (max-width: 480px) {
     .category-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .link-row {
       grid-template-columns: 1fr auto;

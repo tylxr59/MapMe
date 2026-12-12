@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { LoaderCircle, LocateFixed } from '@lucide/svelte';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import LocateFixed from '@lucide/svelte/icons/locate-fixed';
+  import Scan from '@lucide/svelte/icons/scan';
+  import heartSvg from 'lucide-static/icons/heart.svg?raw';
   import { onMount } from 'svelte';
   import type { MapPlace } from '#lib/types/index.js';
 
@@ -12,6 +15,7 @@
     tileMaxZoom,
     tileProxyEnabled,
     onselect,
+    onnotice,
     onmapclick,
     onviewportchange
   }: {
@@ -23,6 +27,7 @@
     tileMaxZoom: number;
     tileProxyEnabled: boolean;
     onselect: (id: string) => void;
+    onnotice: (message: string) => void;
     onmapclick: (coordinates: { latitude: number; longitude: number }) => void;
     onviewportchange?: (coordinates: { latitude: number; longitude: number }) => void;
   } = $props();
@@ -46,8 +51,24 @@
     onviewportchange?.({ latitude: point.lat, longitude: point.lng });
   }
 
-  function centerOnCurrentLocation() {
-    if (!map || !navigator.geolocation || locating) return;
+  function fitPlaces() {
+    if (!map || !places.length) return;
+    map.fitBounds(
+      places.map((place) => [place.latitude, place.longitude]),
+      {
+        paddingTopLeft: [52, 135],
+        paddingBottomRight: [80, 80],
+        maxZoom: Math.min(tileMaxZoom, placeFocusZoom)
+      }
+    );
+  }
+
+  function centerOnCurrentLocation(silent = false) {
+    if (!map || locating) return;
+    if (!navigator.geolocation) {
+      if (!silent) onnotice('Your location is unavailable in this browser.');
+      return;
+    }
 
     locating = true;
     navigator.geolocation.getCurrentPosition(
@@ -58,7 +79,7 @@
         saveViewport();
       },
       () => {
-        // Keep the current view when location access is denied or unavailable.
+        if (!silent) onnotice('Could not access your location. Check your browser permissions.');
         locating = false;
       },
       {
@@ -72,9 +93,11 @@
   function markerHtml(place: MapPlace): string {
     const classes = ['mapme-marker-wrap'];
     if (place.id === selectedId) classes.push('is-selected');
-    if (place.isFavorite) classes.push('is-favorite');
     if (place.isArchived) classes.push('is-archived');
-    return `<div class="${classes.join(' ')}" style="--pin:${place.category.color}"><div class="mapme-marker">${place.category.iconSvg}</div></div>`;
+    const badge = place.isFavorite
+      ? `<span class="mapme-favorite" aria-hidden="true">${heartSvg}</span>`
+      : '';
+    return `<div class="${classes.join(' ')}" style="--pin:${place.category.color}"><div class="mapme-marker">${place.category.iconSvg}${badge}</div></div>`;
   }
 
   function clusterIcon(group: import('leaflet').MarkerCluster) {
@@ -86,6 +109,16 @@
       className: 'marker-cluster',
       iconSize: [size, size]
     });
+  }
+
+  function focusPin(latitude: number, longitude: number, zoom?: number) {
+    if (!map) return;
+    // The mobile sheet changes the map height before ResizeObserver fires. A pan
+    // started with the old dimensions can finish underneath the sheet.
+    map.invalidateSize({ animate: false, debounceMoveend: true });
+    const animate = !window.matchMedia('(max-width: 760px), (prefers-reduced-motion: reduce)')
+      .matches;
+    map.setView([latitude, longitude], zoom ?? map.getZoom(), { animate });
   }
 
   function refreshMarkers() {
@@ -101,22 +134,18 @@
           iconAnchor: [17, 34],
           popupAnchor: [0, -34]
         }),
-        title: place.name,
+        title: place.isFavorite ? `${place.name} · Favorite` : place.name,
         zIndexOffset: place.id === selectedId ? 500 : 0
       });
       marker.bindTooltip(place.name, {
         direction: 'top',
-        offset: [0, -30],
+        offset: [0, place.isFavorite ? -46 : -30],
         className: 'mapme-tooltip'
       });
       marker.on('click', () => onselect(place.id));
       markers.push(marker);
       if (place.id === selectedId) {
-        queueMicrotask(() =>
-          map?.setView([place.latitude, place.longitude], Math.min(placeFocusZoom, tileMaxZoom), {
-            animate: true
-          })
-        );
+        focusPin(place.latitude, place.longitude, Math.min(placeFocusZoom, tileMaxZoom));
       }
     }
     cluster.addLayers(markers);
@@ -151,7 +180,7 @@
     } else {
       draftMarker.setLatLng([draft.latitude, draft.longitude]);
     }
-    map.panTo([draft.latitude, draft.longitude]);
+    focusPin(draft.latitude, draft.longitude);
   }
 
   $effect(() => {
@@ -187,7 +216,9 @@
           // Ignore an invalid local preference.
         }
       }
-      map = leaflet.map(container, { zoomControl: false }).setView(center, zoom);
+      map = leaflet.map(container, { zoomControl: false });
+      if (!saved && places.length) fitPlaces();
+      else map.setView(center, zoom);
       let initialTileLoaded = false;
       const tileLayer = leaflet.tileLayer(tileUrl, {
         attribution: tileAttribution,
@@ -212,7 +243,8 @@
         if (initialTileState !== 'ready') initialTileState = 'slow';
       }, 8_000);
       tileLayer.addTo(map);
-      leaflet.control.zoom({ position: 'topright' }).addTo(map);
+      leaflet.control.zoom({ position: 'bottomright' }).addTo(map);
+      leaflet.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
       // Start visible tile requests before loading the marker clustering plugin.
       await import('leaflet.markercluster');
       if (destroyed) return;
@@ -226,8 +258,9 @@
         onmapclick({ latitude: event.latlng.lat, longitude: event.latlng.lng })
       );
       map.on('moveend', saveViewport);
-      onviewportchange?.({ latitude: center[0], longitude: center[1] });
-      if (!saved) centerOnCurrentLocation();
+      const initialCenter = map.getCenter();
+      onviewportchange?.({ latitude: initialCenter.lat, longitude: initialCenter.lng });
+      if (!saved) centerOnCurrentLocation(true);
       refreshMarkers();
       refreshDraft();
       resizeObserver = new ResizeObserver(() =>
@@ -249,16 +282,27 @@
 
 <div class="map-shell">
   <div class="map" bind:this={container} aria-label="Saved places map"></div>
-  <button
-    type="button"
-    class="locate"
-    onclick={centerOnCurrentLocation}
-    disabled={locating}
-    aria-label="Center map on my location"
-    title="Center map on my location"
-  >
-    {#if locating}<LoaderCircle class="spin" size={18} />{:else}<LocateFixed size={18} />{/if}
-  </button>
+  <div class="map-tools">
+    {#if places.length}
+      <button
+        type="button"
+        onclick={fitPlaces}
+        aria-label="Show all matching places"
+        title="Show all matching places"
+      >
+        <Scan size={19} />
+      </button>
+    {/if}
+    <button
+      type="button"
+      onclick={() => centerOnCurrentLocation()}
+      disabled={locating}
+      aria-label="Center map on my location"
+      title="Center map on my location"
+    >
+      {#if locating}<LoaderCircle class="spin" size={18} />{:else}<LocateFixed size={18} />{/if}
+    </button>
+  </div>
   {#if initialTileState !== 'ready'}
     <div
       class="tile-status"
@@ -289,20 +333,24 @@
     position: relative;
     width: 100%;
     height: 100%;
-    min-height: 20rem;
+    min-height: 0;
   }
 
   .map {
     width: 100%;
     height: 100%;
-    min-height: 20rem;
+    min-height: 0;
   }
 
-  .locate {
+  .map-tools {
     position: absolute;
     z-index: 800;
-    top: 6.6rem;
-    right: 1rem;
+    bottom: 8rem;
+    right: 1.25rem;
+    display: grid;
+    gap: 0.55rem;
+  }
+  .map-tools button {
     width: 2.5rem;
     height: 2.5rem;
     display: grid;
@@ -317,7 +365,7 @@
       color 120ms ease;
   }
 
-  .locate:hover {
+  .map-tools button:hover {
     background: var(--surface-muted);
     color: var(--brand-text);
   }
@@ -325,7 +373,7 @@
   .tile-status {
     position: absolute;
     z-index: 1000;
-    top: 1rem;
+    top: 5.5rem;
     left: 50%;
     display: flex;
     max-width: min(28rem, calc(100% - 2rem));
@@ -379,6 +427,23 @@
     border-top-color: var(--marigold);
   }
 
+  @media (max-width: 760px) {
+    :global(.map-pane.panel-open) .map-tools,
+    :global(.map-pane.panel-open) .map :global(.leaflet-control-zoom),
+    :global(.map-pane.panel-open) .map :global(.leaflet-control-scale) {
+      display: none;
+    }
+    :global(.map-pane.panel-open) .map :global(.leaflet-control-attribution) {
+      bottom: 1rem;
+    }
+    .tile-status {
+      top: 8.75rem;
+      width: max-content;
+    }
+    .map-tools {
+      right: 0.8rem;
+    }
+  }
   @keyframes tile-spin {
     to {
       transform: rotate(360deg);

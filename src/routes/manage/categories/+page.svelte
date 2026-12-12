@@ -1,16 +1,14 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import {
-    AlertTriangle,
-    CheckCircle2,
-    ChevronDown,
-    LockKeyhole,
-    MapPinned,
-    Plus,
-    Save,
-    Trash2,
-    X
-  } from '@lucide/svelte';
+  import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+  import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import MapPinned from '@lucide/svelte/icons/map-pinned';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Save from '@lucide/svelte/icons/save';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
   import CategoryIconPicker from '#lib/components/categories/CategoryIconPicker.svelte';
   import { categoryIconSvg } from '#lib/icons/category-icons.js';
 
@@ -229,7 +227,7 @@
   h1 {
     margin: 0;
     font-size: clamp(1.7rem, 3vw, 2.15rem);
-    letter-spacing: -0.012em;
+    letter-spacing: -0.035em;
   }
   .danger-content p,
   .empty-state p {
@@ -307,12 +305,12 @@
     color: var(--danger-text);
   }
   .create-card {
-    border: 1px solid color-mix(in srgb, var(--green-700) 38%, var(--line));
+    border: 1px solid color-mix(in srgb, var(--brand-text) 38%, var(--line));
     border-radius: 1rem;
     background:
       linear-gradient(
         135deg,
-        color-mix(in srgb, var(--green-100) 45%, transparent),
+        color-mix(in srgb, var(--brand-soft) 45%, transparent),
         transparent 55%
       ),
       var(--cream);
@@ -384,7 +382,7 @@
   }
   input:hover,
   select:hover {
-    border-color: var(--green-700);
+    border-color: var(--brand-text);
   }
   .color-control {
     min-height: 2.55rem;
@@ -437,7 +435,7 @@
   }
   .category-card:hover,
   .category-card[open] {
-    border-color: color-mix(in srgb, var(--green-700) 35%, var(--line));
+    border-color: color-mix(in srgb, var(--brand-text) 35%, var(--line));
     box-shadow: 0 6px 20px var(--shadow-soft);
   }
   .category-card > summary {
@@ -580,7 +578,7 @@
     gap: 0.5rem;
     border: 1px dashed var(--input-border);
     border-radius: 1rem;
-    color: var(--green-700);
+    color: var(--brand-text);
     padding: 3rem 1rem;
     text-align: center;
   }

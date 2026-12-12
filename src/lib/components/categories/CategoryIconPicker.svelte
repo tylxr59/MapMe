@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ExternalLink, Search } from '@lucide/svelte';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Search from '@lucide/svelte/icons/search';
   import {
     categoryIconSvg,
     isValidCategoryIcon,
@@ -93,7 +94,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-    color: var(--green-700);
+    color: var(--brand-text);
     font-size: 0.68rem;
     font-weight: 600;
     text-decoration: none;
@@ -114,7 +115,7 @@
   }
   .icon-id-field:focus-within,
   .search-field:focus-within {
-    border-color: var(--green-700);
+    border-color: var(--brand-text);
     outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
   }
@@ -125,7 +126,7 @@
     display: grid;
     flex: 0 0 auto;
     place-items: center;
-    color: var(--green-700);
+    color: var(--brand-text);
   }
   .selected-preview :global(svg) {
     width: 1.15rem;
@@ -173,9 +174,9 @@
   }
   .icon-results button:hover,
   .icon-results button.selected {
-    border-color: var(--green-700);
+    border-color: var(--brand-text);
     background: var(--surface-selected);
-    color: var(--green-800);
+    color: var(--brand-text);
   }
   .icon-results button:focus-visible {
     outline: 3px solid var(--focus-ring);

@@ -1,15 +1,13 @@
 <script lang="ts">
   import { refreshAll } from '$app/navigation';
-  import {
-    ArchiveArrowUp,
-    DatabaseBackup,
-    Download,
-    FileJson,
-    FileSpreadsheet,
-    LoaderCircle,
-    Trash2,
-    Upload
-  } from '@lucide/svelte';
+  import ArchiveArrowUp from '@lucide/svelte/icons/archive-arrow-up';
+  import DatabaseBackup from '@lucide/svelte/icons/database-backup';
+  import Download from '@lucide/svelte/icons/download';
+  import FileJson from '@lucide/svelte/icons/file-json';
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Upload from '@lucide/svelte/icons/upload';
   import type { BackupManifest, ImportPreview } from '#lib/types/index.js';
 
   let { data } = $props();
@@ -185,13 +183,13 @@
   <section class="card">
     <FileJson size={22} />
     <h2>GeoJSON</h2>
-    <p>The canonical point-place interchange format, including MapMe metadata.</p>
+    <p>Save your places and MapMe metadata for use in other mapping apps.</p>
     <a href="/api/exports/places.geojson"><Download size={16} /> Export GeoJSON</a>
   </section>
   <section class="card">
     <FileSpreadsheet size={22} />
     <h2>CSV</h2>
-    <p>A fixed, editable table for moving your place details between tools.</p>
+    <p>Open and edit your place details in a spreadsheet.</p>
     <a href="/api/exports/places.csv"><Download size={16} /> Export CSV</a>
   </section>
 </div>
@@ -204,7 +202,12 @@
     overwritten.
   </p>
   <div class="controls">
-    <input bind:this={importFile} type="file" accept=".geojson,.json,.csv,.kml,.gpx" />
+    <input
+      bind:this={importFile}
+      type="file"
+      aria-label="Import file"
+      accept=".geojson,.json,.csv,.kml,.gpx"
+    />
     <button onclick={previewImport} disabled={importBusy}>
       {#if importBusy}<LoaderCircle class="spin" size={16} />{/if} Preview import
     </button>
@@ -297,7 +300,12 @@
     deliberate container restart.
   </p>
   <div class="controls">
-    <input bind:this={restoreFile} type="file" accept=".zip,application/zip" />
+    <input
+      bind:this={restoreFile}
+      type="file"
+      aria-label="Backup file"
+      accept=".zip,application/zip"
+    />
     <button onclick={inspectRestore} disabled={restoreBusy}>Inspect backup</button>
   </div>
   <small>Maximum compressed upload: {data.restoreMaxSizeMb} MiB.</small>
@@ -315,8 +323,8 @@
 </section>
 
 <style>
-  h1 {
-    margin: 0 0 1.5rem;
+  .heading {
+    margin-bottom: 1.5rem;
   }
   .warning {
     margin-bottom: 1rem;
@@ -333,14 +341,22 @@
     gap: 1rem;
     margin-bottom: 1rem;
   }
+  .section-grid .card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .section-grid .card a {
+    margin-top: auto;
+  }
   .card {
     border: 1px solid var(--line);
     border-radius: 0.85rem;
     background: var(--cream);
-    padding: 1rem;
+    padding: 1.25rem;
   }
   .card > :global(svg) {
-    color: var(--green-700);
+    color: var(--brand-text);
   }
   .card h2 {
     margin: 0.45rem 0 0.25rem;
@@ -376,12 +392,29 @@
   }
   .controls input {
     flex: 1;
-    min-width: 15rem;
+    min-width: min(15rem, 100%);
+    max-width: 100%;
     border: 1px solid var(--input-border);
     border-radius: 0.5rem;
-    padding: 0.5rem;
+    padding: 0.25rem;
     background: var(--input-bg);
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+  }
+  .controls input::file-selector-button {
+    margin-right: 0.65rem;
+    padding: 0.38rem 0.7rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--surface-muted);
     color: var(--text);
+    font: inherit;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  .controls input:hover::file-selector-button {
+    background: var(--brand-soft);
+    color: var(--brand-text);
   }
   small {
     color: var(--ink-muted);

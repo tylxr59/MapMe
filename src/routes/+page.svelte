@@ -1,14 +1,16 @@
 <script lang="ts">
+  import CategoryIcon from '#lib/components/categories/CategoryIcon.svelte';
   import { refreshAll } from '$app/navigation';
-  import {
-    LoaderCircle,
-    LogOut,
-    MousePointerClick,
-    PanelLeftClose,
-    PanelLeftOpen,
-    Plus,
-    Settings2
-  } from '@lucide/svelte';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import LogOut from '@lucide/svelte/icons/log-out';
+  import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+  import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Settings from '@lucide/svelte/icons/settings';
+  import { categoryUrl } from '#lib/components/filters/links.js';
+  import ThemeToggle from '#lib/components/ThemeToggle.svelte';
   import BrandMark from '#lib/components/brand/BrandMark.svelte';
   import FilterBar from '#lib/components/filters/FilterBar.svelte';
   import PlaceMap from '#lib/components/map/PlaceMap.svelte';
@@ -24,6 +26,12 @@
   let editorOpen = $state(false);
   let editing = $state(false);
   let draft = $state<{ latitude: number; longitude: number } | null>(null);
+  let filtersOpen = $state(false);
+  const quickCategories = $derived(
+    data.categories
+      .filter((category) => category.placeCount || data.filters.categoryIds.includes(category.id))
+      .sort((a, b) => (b.placeCount ?? 0) - (a.placeCount ?? 0) || a.sortOrder - b.sortOrder)
+  );
   let sidebarCollapsed = $state(false);
   let mobileSidebarOpen = $state(false);
   let loadingDetail = $state(false);
@@ -36,19 +44,20 @@
     (editorOpen && Boolean(draft)) || Boolean(selectedPlace) || loadingDetail
   );
 
-  const addingPlace = $derived(editorOpen && Boolean(draft) && !editing);
   const visibleCount = $derived(data.places.length);
 
   const mapPlaces = $derived(
-    data.places.map((place): MapPlace => ({
-      id: place.id,
-      name: place.name,
-      latitude: place.latitude,
-      longitude: place.longitude,
-      isFavorite: place.isFavorite,
-      isArchived: place.isArchived,
-      category: place.category
-    }))
+    data.places
+      .filter((place) => !(editorOpen && editing && place.id === selectedId))
+      .map((place): MapPlace => ({
+        id: place.id,
+        name: place.name,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        isFavorite: place.isFavorite,
+        isArchived: place.isArchived,
+        category: place.category
+      }))
   );
 
   async function selectPlace(id: string) {
@@ -58,6 +67,7 @@
     selectedId = id;
     editorOpen = false;
     editing = false;
+    draft = null;
     mobileSidebarOpen = false;
     loadingDetail = true;
     try {
@@ -125,7 +135,7 @@
   }
 
   function mapClicked(coordinates: { latitude: number; longitude: number }) {
-    if (editorOpen && !editing) draft = coordinates;
+    if (editorOpen) draft = coordinates;
     else startAdd(coordinates);
   }
 
@@ -190,20 +200,34 @@
         </button>
       </header>
       <div class="sidebar-content" id="places-sidebar-content">
-        <FilterBar filters={data.filters} categories={data.categories} lists={data.lists} />
-        <PlaceList places={data.places} {selectedId} onselect={selectPlace} />
+        <FilterBar
+          bind:expanded={filtersOpen}
+          filters={data.filters}
+          categories={data.categories}
+          lists={data.lists}
+        />
+        <PlaceList
+          filters={data.filters}
+          places={data.places}
+          {selectedId}
+          onselect={selectPlace}
+        />
       </div>
       <footer class="sidebar-footer">
         <a class="settings" href="/manage/general">
-          <Settings2 size={17} />
+          <Settings size={17} />
           <span>Settings</span>
         </a>
         {#if data.config.authMode === 'password'}
           <form method="POST" action="/logout">
-            <button type="submit"><LogOut size={17} /><span>Sign out</span></button>
+            <button type="submit" aria-label="Sign out" title="Sign out">
+              <LogOut size={17} /><span>Sign out</span>
+            </button>
           </form>
+        {:else}
+          <span class="version">v{data.config.appVersion}</span>
         {/if}
-        <span class="version">v{data.config.appVersion}</span>
+        <ThemeToggle />
       </footer>
     </aside>
 
@@ -228,7 +252,7 @@
       </header>
     {/if}
 
-    {#if !mobileSidebarOpen}
+    {#if !mobileSidebarOpen && !panelOpen}
       <header class="floating-header mobile-launcher">
         <button
           class="icon-button"
@@ -244,7 +268,6 @@
           <BrandMark size={28} />
           <span class="wordmark">MapMe</span>
         </a>
-        <span class="launcher-count">{visibleCount} {visibleCount === 1 ? 'place' : 'places'}</span>
       </header>
     {/if}
 
@@ -268,16 +291,51 @@
         tileProxyEnabled={data.config.tileProxyEnabled}
         onselect={selectPlace}
         onmapclick={mapClicked}
+        onnotice={showLocationNotice}
         onviewportchange={(coordinates) => (mapCenter = coordinates)}
       />
-      <div class="map-hint" class:drafting={addingPlace}>
-        <MousePointerClick size={14} />
-        {#if addingPlace}
-          Click the map or drag the pin to move it
-        {:else}
-          Click the map to add a place
-        {/if}
-      </div>
+      {#if !panelOpen && !sidebarCollapsed && quickCategories.length}
+        <nav class="quick-filters" aria-label="Map categories">
+          {#each quickCategories.slice(0, 4) as category (category.id)}
+            <a
+              href={categoryUrl(data.filters, category.id)}
+              aria-current={data.filters.categoryIds.includes(category.id) ? 'true' : undefined}
+              data-sveltekit-reset="false"
+            >
+              <span style:color={category.color}><CategoryIcon {category} /></span><span
+                class="category-name"
+              >
+                {category.name}
+              </span>
+            </a>
+          {/each}
+          <button
+            class:active={filtersOpen || data.filters.categoryIds.length > 0}
+            type="button"
+            aria-label="More filters"
+            aria-expanded={filtersOpen}
+            aria-controls="advanced-filters"
+            onclick={() => {
+              if (window.matchMedia('(max-width: 760px)').matches) {
+                mobileSidebarOpen = true;
+                filtersOpen = true;
+              } else filtersOpen = !filtersOpen;
+            }}
+          >
+            <Ellipsis size={18} /> More
+          </button>
+        </nav>
+      {/if}
+      {#if !panelOpen || editorOpen}
+        <div class="map-hint" class:drafting={editorOpen}>
+          <MousePointerClick size={14} />
+          {#if editorOpen}
+            Click the map or drag the pin to move it
+          {:else}
+            Click the map to add a place
+          {/if}
+        </div>
+      {/if}
       {#if !panelOpen}
         <button
           class="add"
@@ -350,7 +408,7 @@
     background: var(--paper);
   }
   main {
-    --sidebar-width: 384px;
+    --sidebar-width: clamp(338px, 28vw, 384px);
     --panel-width: min(440px, 42vw);
     position: relative;
     height: 100%;
@@ -372,9 +430,9 @@
     background: var(--cream);
   }
   .sidebar-header {
-    min-height: 4rem;
+    min-height: 4.9rem;
     justify-content: space-between;
-    padding: 0.9rem 0.75rem 0.4rem 1.1rem;
+    padding: 1rem 0.8rem 1rem 1.25rem;
   }
   .icon-button {
     width: 2.4rem;
@@ -402,11 +460,9 @@
     text-decoration: none;
   }
   .wordmark {
-    font-family: var(--font-display);
-    font-size: 1.45rem;
-    font-weight: 600;
-    font-variation-settings: 'opsz' 72;
-    letter-spacing: -0.012em;
+    font-size: 1.48rem;
+    font-weight: 720;
+    letter-spacing: -0.035em;
     line-height: 1;
   }
 
@@ -418,7 +474,8 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--line);
-    background: var(--cream) var(--grain);
+    background: var(--cream);
+    box-shadow: 2px 0 14px var(--shadow-soft);
     overflow: hidden;
     transition:
       transform 280ms var(--ease-out),
@@ -435,6 +492,7 @@
     flex-direction: column;
   }
   .sidebar-footer {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 0.25rem;
@@ -467,9 +525,21 @@
   .sidebar-footer form {
     margin: 0;
   }
+  @container (max-width: 335px) {
+    .sidebar-footer form span {
+      display: none;
+    }
+  }
+  @container (max-width: 280px) {
+    .version {
+      display: none;
+    }
+    .sidebar-footer a,
+    .sidebar-footer button {
+      padding-inline: 0.45rem;
+    }
+  }
   .version {
-    margin-left: auto;
-    padding-right: 0.5rem;
     color: var(--ink-muted);
     font-family: var(--font-mono);
     font-size: 0.68rem;
@@ -515,6 +585,7 @@
     position: relative;
     z-index: 0;
     isolation: isolate;
+    container-type: inline-size;
     min-width: 0;
     min-height: 0;
     transition: margin-right 300ms var(--ease-out);
@@ -522,37 +593,91 @@
   .map-pane.panel-open {
     margin-right: var(--panel-width);
   }
+  .quick-filters {
+    position: absolute;
+    top: 1.45rem;
+    left: 1.25rem;
+    right: 11.5rem;
+    z-index: 500;
+    display: flex;
+    gap: 0.55rem;
+    pointer-events: none;
+  }
+  .quick-filters a,
+  .quick-filters button {
+    pointer-events: auto;
+    border: 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: var(--cream);
+    box-shadow: var(--shadow-float);
+    border-radius: 2rem;
+    padding: 0.64rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 560;
+    text-decoration: none;
+  }
+  .quick-filters button {
+    flex-shrink: 0;
+  }
+  .quick-filters .category-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .quick-filters button:hover,
+  .quick-filters a:hover {
+    background: var(--surface-muted);
+  }
+  .quick-filters button.active,
+  .quick-filters a[aria-current] {
+    color: var(--brand-text);
+    background: var(--brand-soft);
+    box-shadow:
+      0 0 0 1.5px var(--brand),
+      var(--shadow-float);
+  }
+  .quick-filters span {
+    display: flex;
+  }
+  .quick-filters :global(svg) {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
   .map-hint {
     position: absolute;
     z-index: 500;
     left: 50%;
-    bottom: 1.6rem;
+    bottom: 2.25rem;
     display: flex;
     align-items: center;
     gap: 0.45rem;
     transform: translateX(-50%);
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text) 82%, transparent);
+    background: var(--header-translucent);
     backdrop-filter: blur(8px);
-    color: var(--paper);
-    padding: 0.5rem 0.9rem 0.5rem 0.75rem;
+    color: var(--text-secondary);
+    padding: 0.55rem 0.9rem 0.5rem 0.75rem;
     font-size: 0.76rem;
     font-weight: 500;
     white-space: nowrap;
     pointer-events: none;
-    box-shadow: 0 8px 20px -6px #0000004d;
+    box-shadow: var(--shadow-float);
     transition: background 200ms ease;
   }
   .map-hint.drafting {
-    background: var(--vermilion);
+    background: var(--brand);
     color: white;
   }
   .add {
     position: absolute;
     z-index: 600;
     right: 1.25rem;
-    bottom: 1.5rem;
-    min-height: 3.3rem;
+    top: 1.25rem;
+    min-height: 2.95rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -567,7 +692,7 @@
     box-shadow:
       inset 0 1px 0 #ffffff26,
       0 1px 2px #0000001f,
-      0 12px 28px -8px color-mix(in srgb, var(--brand) 70%, #000);
+      0 5px 15px -4px color-mix(in srgb, var(--brand) 60%, #000);
     transition:
       transform 200ms var(--ease-spring),
       background 150ms ease,
@@ -707,15 +832,57 @@
     }
   }
 
+  @container (max-width: 810px) {
+    .quick-filters a:nth-child(n + 4) {
+      display: none;
+    }
+  }
+  @container (max-width: 670px) {
+    .quick-filters a:nth-child(n + 3) {
+      display: none;
+    }
+  }
+  @container (max-width: 540px) {
+    .map-hint {
+      display: none;
+    }
+  }
+  @container (max-width: 515px) {
+    .quick-filters a:nth-child(n + 2) {
+      display: none;
+    }
+  }
+  @media (min-width: 761px) and (max-width: 1080px) {
+    main:has(.panel) {
+      grid-template-columns: 0 minmax(0, 1fr);
+    }
+    main:has(.panel) .sidebar,
+    main:has(.panel) .desktop-launcher {
+      visibility: hidden;
+    }
+  }
+  @media (max-height: 550px) {
+    .sidebar-content {
+      overflow-y: auto;
+      flex: none;
+    }
+    .sidebar {
+      overflow-y: auto;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+    }
+  }
   @media (max-width: 760px) {
     main {
       display: block;
+      --sheet-height: min(70dvh, 690px);
     }
     .sidebar {
       position: fixed;
       z-index: 1100;
       inset: 0 auto 0 0;
-      width: min(384px, calc(100vw - 3rem));
+      width: min(384px, calc(100vw - 2.5rem));
       visibility: hidden;
       transform: translateX(-100%);
       border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
@@ -734,9 +901,16 @@
       display: none;
     }
     .mobile-launcher {
+      height: 2.95rem;
       display: flex;
       top: max(0.75rem, env(safe-area-inset-top));
       left: 0.75rem;
+    }
+    .quick-filters {
+      display: flex;
+      top: 4.6rem;
+      left: 0.75rem;
+      right: 0.75rem;
     }
     .sidebar-backdrop {
       position: fixed;
@@ -754,6 +928,7 @@
       inset: 0;
     }
     .map-pane.panel-open {
+      bottom: calc(var(--sheet-height) - 1rem);
       margin-right: 0;
     }
     .map-hint {
@@ -767,7 +942,7 @@
       right: 0;
       bottom: 0;
       width: 100%;
-      height: min(86dvh, 780px);
+      height: var(--sheet-height);
       border: 1px solid var(--line);
       border-bottom: 0;
       border-radius: var(--radius-xl) var(--radius-xl) 0 0;
@@ -776,8 +951,20 @@
       animation-name: sheet-in;
     }
     .add {
-      right: 1rem;
-      bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem));
+      right: 0.75rem;
+      top: max(0.75rem, env(safe-area-inset-top));
+      padding: 0.75rem 1rem;
+    }
+
+    @media (min-width: 360px) {
+      .quick-filters a:nth-child(2) {
+        display: flex;
+      }
+    }
+    @media (max-width: 359px) {
+      .mobile-launcher .brand :global(img) {
+        display: none;
+      }
     }
     @keyframes sheet-in {
       from {

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="static/icons/app-192.png" alt="MapMe logo" width="96" height="96">
+  <img src="static/favicon.svg" alt="MapMe logo" width="96" height="96">
 </p>
 
 <h1 align="center">MapMe</h1>
@@ -19,13 +19,27 @@
 
 MapMe is a personal place-bookmarking app built around a map. Save restaurants, trailheads, scenic pull-offs, shooting ranges, or anywhere else worth finding again with photos, notes, ratings, and custom categories. It runs in a single container with one `/data` directory, with no ads, analytics, or external database.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/map-dark.png">
+  <img src="docs/screenshots/map-light.png" alt="MapMe showing saved places in Seattle, with a searchable sidebar and category pins on the map" width="100%">
+</picture>
+
 ## Highlights
 
-- **Map-first browsing.** Clustered markers paired with a searchable, filterable place list ordered by favorites, rating, and name.
+- **Map-first browsing.** Filter the map by category, list, or rating. Favorites have a heart on their pin and appear first whether you sort by rating, recent updates, or name.
+- **Light and dark modes.** Choose a theme beside Settings or let MapMe follow your device.
 - **Custom categories and rich entries.** Save coordinates, addresses, visit dates, ratings, notes, links, photos, and Lucide category icons.
 - **Private tiles and optional search.** Proxies and caches OpenStreetMap tiles through your own server, with rate-limited Nominatim address lookup.
 - **Portable data and verified backups.** Import from GeoJSON, CSV, KML, or GPX (including OsmAnd Favorites); export GeoJSON/CSV or create checksummed ZIP backups anytime.
 - **Flexible access.** Choose a shared password, trusted-proxy auth, or no sign-in on a private network during first-run setup.
+
+## On mobile
+
+<p align="center">
+  <img src="docs/screenshots/mobile-map.png" alt="Seattle map with clustered places and category filters" width="32%">
+  <img src="docs/screenshots/mobile-library.png" alt="Mobile sidebar with saved places, ratings, and favorites" width="32%">
+  <img src="docs/screenshots/mobile-details.png" alt="Kerry Park in dark mode with its favorite pin, rating, and directions" width="32%">
+</p>
 
 ## Quick start
 

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { Check, Globe2, LockKeyhole, ShieldCheck } from '@lucide/svelte';
+  import Check from '@lucide/svelte/icons/check';
+  import Globe2 from '@lucide/svelte/icons/globe-2';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
   let authMode = $state(data.authMode);
@@ -130,7 +133,7 @@
   .section-heading {
     display: flex;
     gap: 0.7rem;
-    color: var(--green-800);
+    color: var(--brand-text);
     margin-bottom: 1.1rem;
   }
   .section-heading h2 {
@@ -161,7 +164,7 @@
   }
   input:focus {
     outline: 3px solid var(--focus-ring);
-    border-color: var(--green-700);
+    border-color: var(--brand-text);
   }
   .choices {
     display: grid;
@@ -178,7 +181,7 @@
     cursor: pointer;
   }
   .choices label.chosen {
-    border-color: var(--green-700);
+    border-color: var(--brand-text);
     background: var(--surface-selected);
   }
   .choices input {

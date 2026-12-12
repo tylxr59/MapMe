@@ -1,21 +1,13 @@
 @import 'leaflet/dist/leaflet.css';
 @import 'leaflet.markercluster/dist/MarkerCluster.css';
-@import '@fontsource-variable/newsreader/opsz.css';
-@import '@fontsource-variable/newsreader/opsz-italic.css';
 @import '@fontsource-variable/geist/index.css';
 @import '@fontsource-variable/geist-mono/index.css';
 
-/*
- * MapMe design tokens — "field atlas".
- * Warm paper surfaces, pine ink, vermilion for anything freshly dropped on the map,
- * and marigold for the things you love.
- */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --font-sans:
     'Geist Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     sans-serif;
-  --font-display: 'Newsreader Variable', ui-serif, Georgia, 'Times New Roman', serif;
   --font-mono:
     'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-family: var(--font-sans);
@@ -35,107 +27,90 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Core palette */
-  --text: #1a1f1c;
-  --text-secondary: #4d5650;
-  --ink-muted: #7a817c;
-  --paper: #f2eee5;
-  --cream: #faf8f3;
-  --surface-raised: #ffffff;
-  --surface-muted: #ece7dc;
-  --surface-sunken: #e7e1d4;
-  --surface-selected: #e3ece4;
-  --line: #e1dbcf;
-  --line-strong: #cfc7b7;
-
-  --brand: #1e4d3b;
-  --brand-hover: #17402f;
-  --brand-soft: #dce8df;
-  --brand-text: #1e4d3b;
+  --text: #19202c;
+  --text-secondary: #525e70;
+  --ink-muted: #687588;
+  --paper: #f5f7fb;
+  --cream: #fff;
+  --surface-raised: #fff;
+  --surface-muted: #f2f5f9;
+  --surface-sunken: #e7ecf3;
+  --surface-selected: #eef5ff;
+  --line: #e5e9ef;
+  --line-strong: #d0d8e3;
+  --brand: #1265e8;
+  --brand-hover: #0956ce;
+  --brand-soft: #e7f1ff;
+  --brand-text: #0e60d8;
   --accent-bg: var(--brand);
-  --accent-text: #f6f3ea;
-  --vermilion: #e0532b;
-  --vermilion-soft: #fbe4da;
-  --marigold: #d99a12;
-  --marigold-soft: #fbefd2;
-
-  /* Legacy aliases used across manage pages */
-  --green-900: #143628;
-  --green-800: var(--brand);
-  --green-700: #2b6a50;
-  --green-100: var(--brand-soft);
-  --orange-500: var(--vermilion);
-  --input-bg: #fffefb;
-  --input-border: #d6cfc0;
-  --badge-bg: #e8e2d4;
-  --badge-text: #3c4540;
-  --danger: #b2391f;
-  --danger-soft: #f8e5df;
-  --danger-bg: #f6ddd5;
-  --danger-text: #8a2a16;
+  --accent-text: #fff;
+  --favorite: #ec3e65;
+  --marigold: #ee9900;
+  --marigold-soft: #fff4d9;
+  --input-bg: var(--cream);
+  --input-border: var(--line-strong);
+  --badge-bg: var(--surface-muted);
+  --badge-text: var(--text-secondary);
+  --danger: #cb3344;
+  --danger-soft: #fff0f1;
+  --danger-bg: #ffe5e7;
+  --danger-text: #9a2031;
   --warning-bg: var(--marigold-soft);
   --warning-border: #e8c46e;
   --warning-text: #6b4a05;
-  --success-bg: #deebe1;
-  --success-text: #1e4d3b;
-  --map-bg: #e4e0d4;
+  --success-bg: #e1f7ed;
+  --success-text: #13714d;
+  --map-bg: #e9eff5;
   --map-tile-filter: none;
-  --header-translucent: #faf8f3e6;
-  --shadow-soft: #2a241612;
-  --shadow-panel: #2a24162a;
-  --shadow-float: 0 1px 1px #2a24160d, 0 4px 10px -2px #2a241614, 0 14px 32px -10px #2a24162e;
-  --focus-ring: #2b6a5040;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.16 0 0 0 0 0.14 0 0 0 0 0.09 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --map-layer-filter: saturate(0.72) brightness(1.035);
+  --map-layer-opacity: 0.9;
+  --streets-filter: none;
+  --header-translucent: #ffffffed;
+  --shadow-soft: #172f5010;
+  --shadow-panel: #14264226;
+  --shadow-float: 0 1px 3px #1523411c, 0 4px 16px #15234120;
+  --focus-ring: #1775ff29;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #ecefe9;
-    --text-secondary: #b3bab3;
-    --ink-muted: #858d87;
-    --paper: #0e1210;
-    --cream: #141916;
-    --surface-raised: #1b211d;
-    --surface-muted: #1f2622;
-    --surface-sunken: #111513;
-    --surface-selected: #1e3329;
-    --line: #262e29;
-    --line-strong: #364039;
-
-    --brand: #2f7a57;
-    --brand-hover: #378c64;
-    --brand-soft: #1b3127;
-    --brand-text: #8fd8b0;
-    --accent-text: #f4fbf6;
-    --vermilion: #f0714a;
-    --vermilion-soft: #3a1f17;
-    --marigold: #f0b93a;
-    --marigold-soft: #3a2e12;
-
-    --green-900: #d7f0e0;
-    --green-800: #8fd8b0;
-    --green-700: #7ccaa0;
-    --input-bg: #121714;
-    --input-border: #333d37;
-    --badge-bg: #232b26;
-    --badge-text: #c6cec7;
-    --danger: #ff8f78;
-    --danger-soft: #3b211b;
-    --danger-bg: #47241c;
-    --danger-text: #ffb4a2;
-    --warning-border: #6e5a24;
-    --warning-text: #f3d68b;
-    --success-bg: #1b3127;
-    --success-text: #8fd8b0;
-    --map-bg: #161b18;
-    --map-tile-filter: brightness(0.62) contrast(1.2) saturate(0.55) hue-rotate(-8deg);
-    --header-translucent: #141916e6;
-    --shadow-soft: #00000040;
-    --shadow-panel: #00000066;
-    --shadow-float: 0 1px 1px #0000004d, 0 6px 14px -4px #00000066, 0 18px 40px -12px #00000099;
-    --focus-ring: #8fd8b048;
-    --grain: none;
-  }
+:root[data-theme='dark'],
+:root.system-dark:not([data-theme]) {
+  color-scheme: dark;
+  --map-layer-filter: none;
+  --map-layer-opacity: 1;
+  --streets-filter: invert(1) hue-rotate(180deg) contrast(0.68);
+  --text: #f1f4fb;
+  --text-secondary: #c1cada;
+  --ink-muted: #a0adbf;
+  --paper: #101319;
+  --cream: #191d25;
+  --surface-raised: #222833;
+  --surface-muted: #272e39;
+  --surface-sunken: #121720;
+  --surface-selected: #1d3353;
+  --line: #303845;
+  --line-strong: #465163;
+  --brand: #216bea;
+  --brand-hover: #2674f7;
+  --brand-soft: #203859;
+  --brand-text: #8dbfff;
+  --favorite: #ff7091;
+  --marigold: #ffbd49;
+  --marigold-soft: #382c15;
+  --danger: #ff8b98;
+  --danger-soft: #3b212b;
+  --danger-bg: #47242e;
+  --danger-text: #ffb4bc;
+  --warning-border: #6e5a24;
+  --warning-text: #f3d68b;
+  --success-bg: #1b3127;
+  --success-text: #8fd8b0;
+  --map-bg: #202735;
+  --map-tile-filter: invert(100%) hue-rotate(180deg) brightness(1.12) contrast(0.82) saturate(0.65);
+  --header-translucent: #191d25ed;
+  --shadow-soft: #00000040;
+  --shadow-panel: #00000066;
+  --shadow-float: 0 1px 3px #0004, 0 4px 16px #0005;
+  --focus-ring: #8dbfff42;
 }
 
 * {
@@ -185,7 +160,7 @@ a {
   outline-offset: 2px;
 }
 ::selection {
-  background: color-mix(in srgb, var(--vermilion) 28%, transparent);
+  background: color-mix(in srgb, var(--brand-text) 24%, transparent);
 }
 h1,
 h2,
@@ -212,7 +187,7 @@ h3 {
   }
 }
 
-/* Thin, warm scrollbars */
+/* Thin scrollbars */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
@@ -222,15 +197,19 @@ h3 {
  * Leaflet
  * ------------------------------------------------------------------------------------- */
 .leaflet-container {
-  font-family: inherit;
+  font-family: var(--font-sans);
   background: var(--map-bg);
   color: var(--text);
+}
+.leaflet-tile-pane .leaflet-layer {
+  filter: var(--map-layer-filter);
+  opacity: var(--map-layer-opacity);
 }
 .leaflet-tile-pane {
   filter: var(--map-tile-filter);
 }
 .leaflet-control-zoom.leaflet-bar {
-  margin: 1rem 1rem 0 0;
+  margin: 0 1.25rem 2.25rem 0;
   border: 1px solid var(--line) !important;
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -253,7 +232,12 @@ h3 {
   background: var(--surface-muted) !important;
   color: var(--text) !important;
 }
-.leaflet-control-attribution {
+.leaflet-bottom.leaflet-right .leaflet-control-attribution {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: max-content;
+  max-width: min(100vw, 100cqw);
   border-radius: var(--radius-xs) 0 0 0;
   background: color-mix(in srgb, var(--cream) 82%, transparent) !important;
   backdrop-filter: blur(6px);
@@ -287,14 +271,14 @@ h3 {
   position: relative;
   width: 34px;
   height: 34px;
-  border-radius: 50% 50% 50% 4px;
+  border-radius: 50% 50% 50% 9px;
   transform: rotate(-45deg);
   transform-origin: 50% 50%;
   display: grid;
   place-items: center;
   color: white;
   background: var(--pin, #5b6472);
-  border: 2.5px solid #fffdf8;
+  border: 3px solid #fff;
   box-shadow:
     0 2px 3px #1a140a40,
     -3px 6px 12px -3px #1a140a59;
@@ -326,16 +310,23 @@ h3 {
 .leaflet-marker-icon:hover .mapme-marker {
   transform: rotate(-45deg) scale(1.1);
 }
-.mapme-marker-wrap.is-favorite .mapme-marker::after {
-  content: '';
+/* The right edge of the rotated pin is its upper-right shoulder on the map. */
+.mapme-favorite {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 11px;
-  height: 11px;
-  border: 2px solid #fffdf8;
-  border-radius: 50%;
-  background: var(--marigold);
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+  filter: drop-shadow(0 1px 2px #1327484d);
+}
+.mapme-favorite svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  fill: var(--favorite);
+  stroke: white;
+  stroke-width: 5;
+  paint-order: stroke fill;
 }
 .mapme-marker-wrap.is-archived {
   opacity: 0.55;
@@ -343,7 +334,7 @@ h3 {
 }
 .mapme-marker-wrap.is-selected .mapme-marker {
   transform: rotate(-45deg) scale(1.28);
-  border-color: #fffdf8;
+  border-color: #fff;
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--pin, #5b6472) 30%, transparent),
     -3px 8px 16px -3px #1a140a73;
@@ -361,7 +352,7 @@ h3 {
   animation: mapme-ripple 1.8s var(--ease-out) infinite;
 }
 .mapme-draft-marker {
-  --pin: var(--vermilion);
+  --pin: var(--brand);
   animation: mapme-drop 420ms var(--ease-spring);
 }
 @keyframes mapme-drop {
@@ -392,8 +383,8 @@ h3 {
   place-items: center;
   border-radius: 50%;
   background: var(--brand);
-  color: #f6f3ea;
-  border: 2.5px solid #fffdf8;
+  color: #fff;
+  border: 3px solid #fff;
   font-weight: 700;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
@@ -425,5 +416,23 @@ h3 {
   .mapme-marker-wrap.is-selected::before {
     animation: none;
     opacity: 0;
+  }
+}
+
+.leaflet-control-scale.leaflet-control {
+  margin: 0 0 1.5rem 1.25rem;
+}
+.leaflet-control-scale .leaflet-control-scale-line {
+  color: var(--text);
+  border-color: var(--text-secondary);
+  background: var(--header-translucent);
+  text-shadow: none;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 550;
+}
+@media (max-width: 760px) {
+  .leaflet-control-zoom.leaflet-bar {
+    margin-right: 0.8rem;
   }
 }

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { ArrowLeft, Database, ListChecks, Settings2, Shapes } from '@lucide/svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Database from '@lucide/svelte/icons/database';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
+  import Shapes from '@lucide/svelte/icons/shapes';
   import BrandMark from '#lib/components/brand/BrandMark.svelte';
   let { children } = $props();
 
@@ -71,7 +75,7 @@
     gap: 0.4rem;
     padding: 1rem 0.85rem;
     border-right: 1px solid var(--line);
-    background: var(--cream) var(--grain);
+    background: var(--cream);
   }
   .rail-top {
     display: flex;
@@ -104,11 +108,9 @@
     text-decoration: none;
   }
   .wordmark {
-    font-family: var(--font-display);
     font-size: 1.3rem;
     font-weight: 600;
-    font-variation-settings: 'opsz' 72;
-    letter-spacing: -0.012em;
+    letter-spacing: -0.035em;
   }
   .rail-label {
     padding: 0 0.7rem 0.35rem;
@@ -146,11 +148,8 @@
     color: var(--text);
   }
   nav a[aria-current='page'] {
-    background: var(--surface-raised);
-    color: var(--text);
-    box-shadow:
-      0 0 0 1px var(--line),
-      0 4px 12px -6px var(--shadow-panel);
+    background: var(--surface-selected);
+    color: var(--brand-text);
   }
   .nav-icon {
     width: 2rem;
@@ -186,11 +185,9 @@
   /* Shared typography for every settings page. */
   main :global(h1) {
     margin: 0;
-    font-family: var(--font-display);
-    font-size: 2.4rem;
-    font-weight: 560;
-    font-variation-settings: 'opsz' 96;
-    letter-spacing: -0.012em;
+    font-size: 2rem;
+    font-weight: 680;
+    letter-spacing: -0.035em;
     line-height: 1.05;
   }
   main :global(h2) {
