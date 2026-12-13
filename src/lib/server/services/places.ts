@@ -8,7 +8,11 @@ import { transaction } from '#lib/server/db/transaction.js';
 import { getPlace } from '#lib/server/db/queries/places.js';
 import { categoryExists } from '#lib/server/db/queries/categories.js';
 import { placeListExists } from '#lib/server/db/queries/lists.js';
-import { refreshPlaceSearch } from '#lib/server/db/queries/search.js';
+import {
+  deletePlaceSearch,
+  insertPlaceSearch,
+  refreshPlaceSearch
+} from '#lib/server/db/queries/search.js';
 import { getDatabase } from '#lib/server/db/driver.js';
 import { storagePaths, safeStoragePath } from '#lib/server/storage/paths.js';
 import { mutationLock } from '#lib/server/mutation-lock.js';
@@ -64,7 +68,7 @@ export function insertPlace(
       now
     );
   replacePlaceLinks(database, id, input.links, now);
-  refreshPlaceSearch(id, database);
+  insertPlaceSearch(id, input.name, input.address, input.description, database);
   return id;
 }
 
@@ -131,7 +135,7 @@ async function deletePlaceUnlocked(id: string): Promise<void> {
     const rows = database
       .prepare('SELECT storage_name, thumbnail_storage_name FROM attachments WHERE place_id = ?')
       .all(id) as unknown as Array<{ storage_name: string; thumbnail_storage_name: string }>;
-    database.prepare('DELETE FROM place_fts WHERE place_id = ?').run(id);
+    deletePlaceSearch(id, database);
     const result = database.prepare('DELETE FROM places WHERE id = ?').run(id);
     if (result.changes !== 1) throw new Error('Place not found');
     return rows;

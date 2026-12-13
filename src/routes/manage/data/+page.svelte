@@ -8,14 +8,15 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Upload from '@lucide/svelte/icons/upload';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { BackupManifest, ImportPreview } from '#lib/types/index.js';
 
   let { data } = $props();
   let importFile: HTMLInputElement;
   let restoreFile: HTMLInputElement;
   let preview = $state<ImportPreview | null>(null);
-  let included = $state<number[]>([]);
-  let copies = $state<number[]>([]);
+  const included = new SvelteSet<number>();
+  const copies = new SvelteSet<number>();
   let importMessage = $state('');
   let importBusy = $state(false);
   let backupBusy = $state(false);
@@ -58,10 +59,11 @@
         'Could not preview import'
       );
       preview = result.preview;
-      included = preview!.records
-        .filter((record) => record.valid && !record.duplicateOf)
-        .map((record) => record.index);
-      copies = [];
+      included.clear();
+      for (const record of preview!.records) {
+        if (record.valid && !record.duplicateOf) included.add(record.index);
+      }
+      copies.clear();
     } catch (error) {
       importMessage = error instanceof Error ? error.message : 'Could not preview import';
     } finally {
@@ -69,8 +71,9 @@
     }
   }
 
-  function toggle(array: number[], index: number, checked: boolean): number[] {
-    return checked ? [...new Set([...array, index])] : array.filter((value) => value !== index);
+  function toggleSet(set: SvelteSet<number>, index: number, checked: boolean) {
+    if (checked) set.add(index);
+    else set.delete(index);
   }
 
   async function commitImport() {
@@ -80,7 +83,7 @@
       const response = await fetch(`/api/imports/${preview.token}/commit`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ include: included, copyDuplicates: copies })
+        body: JSON.stringify({ include: [...included], copyDuplicates: [...copies] })
       });
       const result = await readApiResponse<{
         imported: number;
@@ -227,9 +230,8 @@
           <input
             type="checkbox"
             disabled={!record.valid}
-            checked={included.includes(record.index)}
-            onchange={(event) =>
-              (included = toggle(included, record.index, event.currentTarget.checked))}
+            checked={included.has(record.index)}
+            onchange={(event) => toggleSet(included, record.index, event.currentTarget.checked)}
           />
           <span>
             <strong>{record.place?.name ?? record.sourceLabel}</strong><small>
@@ -243,10 +245,10 @@
             <span class="copy">
               <input
                 type="checkbox"
-                checked={copies.includes(record.index)}
+                checked={copies.has(record.index)}
                 onchange={(event) => {
-                  copies = toggle(copies, record.index, event.currentTarget.checked);
-                  if (event.currentTarget.checked) included = toggle(included, record.index, true);
+                  toggleSet(copies, record.index, event.currentTarget.checked);
+                  if (event.currentTarget.checked) included.add(record.index);
                 }}
               /> import copy
             </span>
@@ -254,8 +256,8 @@
         </label>
       {/each}
     </div>
-    <button class="commit" onclick={commitImport} disabled={importBusy || !included.length}>
-      Import {included.length} selected places
+    <button class="commit" onclick={commitImport} disabled={importBusy || !included.size}>
+      Import {included.size} selected places
     </button>
   {/if}
 </section>

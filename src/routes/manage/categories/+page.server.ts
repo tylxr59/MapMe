@@ -1,10 +1,19 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { categoryIconSvg, searchCategoryIcons } from '#lib/icons/category-icons.js';
 import { categoryDeleteSchema, categorySchema } from '#lib/schemas/category.js';
 import { listCategories } from '#lib/server/db/queries/categories.js';
 import { deleteCategory, saveCategory } from '#lib/server/services/categories.js';
 
-export const load: PageServerLoad = () => ({ categories: listCategories() });
+const suggestedIcons = searchCategoryIcons('', 36).map((name) => ({
+  name,
+  svg: categoryIconSvg(name)
+}));
+
+export const load: PageServerLoad = () => ({
+  categories: listCategories(),
+  suggestedIcons
+});
 
 export const actions = {
   save: async ({ request }) => {

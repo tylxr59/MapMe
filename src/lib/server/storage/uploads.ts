@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { privateConfig } from '#lib/server/config/private.js';
@@ -14,6 +14,7 @@ export interface StagedUpload {
   originalName: string;
   declaredMime: string;
   bytes: number;
+  sha256?: string;
 }
 
 function safeOriginalName(value = ''): string {
@@ -60,6 +61,7 @@ export function streamSinglePhoto(request: Request): Promise<StagedUpload> {
       }
       received = true;
       const path = join(storagePaths.uploadStaging, `${randomUUID()}.upload`);
+      const hash = createHash('sha256');
       staged = {
         path,
         originalName: safeOriginalName(info.filename),
@@ -67,10 +69,15 @@ export function streamSinglePhoto(request: Request): Promise<StagedUpload> {
         bytes: 0
       };
       stream.on('data', (chunk: Buffer) => {
-        if (staged) staged.bytes += chunk.length;
+        if (staged) {
+          staged.bytes += chunk.length;
+          hash.update(chunk);
+        }
       });
       stream.on('limit', () => void fail(new Error('Photo exceeds the configured size limit')));
-      uploadPromise = pipeline(stream, createWriteStream(path, { mode: 0o600 }));
+      uploadPromise = pipeline(stream, createWriteStream(path, { mode: 0o600 })).then(() => {
+        if (staged) staged.sha256 = hash.digest('hex');
+      });
       uploadPromise.catch((error) => void fail(error));
     });
     busboy.on(

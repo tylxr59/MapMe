@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import ipaddr from 'ipaddr.js';
-import { getDatabase } from '#lib/server/db/driver.js';
+import { getDatabase, registerDatabaseCloseHook } from '#lib/server/db/driver.js';
 import { privateConfig } from './private';
 
 const SETTINGS_KEY = 'app_configuration';
+let cachedConfig: AppConfig | null | undefined = undefined;
+registerDatabaseCloseHook(() => {
+  cachedConfig = undefined;
+});
 
 export const appConfigSchema = z
   .object({
@@ -94,8 +98,13 @@ function readStoredConfig(): AppConfig | null {
 }
 
 export function getAppConfig(): AppConfig | null {
+  if (cachedConfig !== undefined) return cachedConfig;
+
   const stored = readStoredConfig();
-  if (stored) return stored;
+  if (stored) {
+    cachedConfig = stored;
+    return stored;
+  }
 
   // v1.0 deployments were configured entirely through environment variables.
   // Import that configuration once so upgrades do not unexpectedly enter setup.
@@ -104,6 +113,7 @@ export function getAppConfig(): AppConfig | null {
     saveAppConfig(legacy);
     return legacy;
   }
+  cachedConfig = null;
   return null;
 }
 
@@ -122,6 +132,7 @@ export function saveAppConfig(config: AppConfig): AppConfig {
          updated_at = excluded.updated_at`
     )
     .run(SETTINGS_KEY, JSON.stringify(normalized), now);
+  cachedConfig = normalized;
   return normalized;
 }
 
@@ -138,6 +149,7 @@ export function completeSetup(config: AppConfig): AppConfig {
   } catch {
     throw new Error('MapMe setup was already completed in another request');
   }
+  cachedConfig = normalized;
   return normalized;
 }
 

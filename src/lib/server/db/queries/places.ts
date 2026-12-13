@@ -1,11 +1,32 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { PlaceDetail, PlaceFilters, PlaceSummary } from '#lib/types/index.js';
+import type {
+  CompactPlaceSummary,
+  PlaceDetail,
+  PlaceFilters,
+  PlaceSummary
+} from '#lib/types/index.js';
 import { getDatabase } from '../driver';
 import { allAttachmentsByPlace, attachmentsForPlace } from './attachments';
 import { mapCategory } from './categories';
 import { allLinksByPlace, linksForPlace } from './links';
 import { mapList } from './lists';
 import { safeFtsQuery } from './search';
+
+interface CompactPlaceRow {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  category_id: string;
+  list_id: string;
+  is_favorite: number;
+  is_archived: number;
+  rating: number | null;
+  date_visited: string | null;
+  updated_at: string;
+  attachment_count: number;
+}
 
 interface PlaceRow {
   id: string;
@@ -77,10 +98,38 @@ const summarySelect = `
   JOIN lists l ON l.id = p.list_id
 `;
 
-export function listPlaces(
-  filters: PlaceFilters,
-  database: DatabaseSync = getDatabase()
-): PlaceSummary[] {
+const compactSelect = `
+  SELECT
+    p.id, p.name, p.latitude, p.longitude, p.address,
+    p.category_id, p.list_id,
+    p.is_favorite, p.is_archived, p.rating, p.date_visited, p.updated_at,
+    (SELECT count(*) FROM attachments a WHERE a.place_id = p.id) AS attachment_count
+  FROM places p
+`;
+
+function mapCompactSummary(row: CompactPlaceRow): CompactPlaceSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    address: row.address,
+    categoryId: row.category_id,
+    listId: row.list_id,
+    isFavorite: row.is_favorite === 1,
+    isArchived: row.is_archived === 1,
+    rating: row.rating,
+    dateVisited: row.date_visited,
+    updatedAt: row.updated_at,
+    attachmentCount: row.attachment_count
+  };
+}
+
+function buildFilterClauses(filters: PlaceFilters): {
+  whereClause: string;
+  sortSql: string;
+  values: Array<string | number>;
+} {
   const where: string[] = [];
   const values: Array<string | number> = [];
 
@@ -116,8 +165,33 @@ export function listPlaces(
     rating_desc: 'p.rating DESC NULLS LAST, p.name COLLATE NOCASE ASC'
   }[filters.sort];
 
+  return {
+    whereClause: where.length ? `WHERE ${where.join(' AND ')}` : '',
+    sortSql,
+    values
+  };
+}
+
+export function listCompactPlaces(
+  filters: PlaceFilters,
+  database: DatabaseSync = getDatabase()
+): CompactPlaceSummary[] {
+  const { whereClause, sortSql, values } = buildFilterClauses(filters);
+  const sql = `${compactSelect}
+    ${whereClause}
+    ORDER BY p.is_favorite DESC, ${sortSql}
+    LIMIT 10000`;
+  const rows = database.prepare(sql).all(...values) as unknown as CompactPlaceRow[];
+  return rows.map(mapCompactSummary);
+}
+
+export function listPlaces(
+  filters: PlaceFilters,
+  database: DatabaseSync = getDatabase()
+): PlaceSummary[] {
+  const { whereClause, sortSql, values } = buildFilterClauses(filters);
   const sql = `${summarySelect}
-    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ${whereClause}
     ORDER BY p.is_favorite DESC, ${sortSql}
     LIMIT 10000`;
   const rows = database.prepare(sql).all(...values) as unknown as PlaceRow[];

@@ -8,6 +8,21 @@ import { initializeStorage, cleanupStaging } from '#lib/server/storage/paths.js'
 import { SESSION_COOKIE, validateSession } from '#lib/server/auth/sessions.js';
 import { proxyIdentity } from '#lib/server/auth/proxy.js';
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const FORM_CONTENT_TYPES = new Set([
+  'application/x-www-form-urlencoded',
+  'multipart/form-data',
+  'text/plain'
+]);
+const tileOrigin = (() => {
+  if (privateConfig.tileProxyEnabled) return '';
+  try {
+    return new URL(privateConfig.tileUrl.replaceAll(/\{[a-z]\}/g, '0')).origin;
+  } catch {
+    return 'https:';
+  }
+})();
+
 export const init: ServerInit = async () => {
   await initializeStorage();
   await cleanupStaging();
@@ -34,10 +49,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   const requestMethod = event.request.method.toUpperCase();
   const contentType = event.request.headers.get('content-type')?.split(';', 1)[0]?.trim() ?? '';
   if (
-    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(requestMethod) &&
-    ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'].includes(
-      contentType
-    ) &&
+    MUTATING_METHODS.has(requestMethod) &&
+    FORM_CONTENT_TYPES.has(contentType) &&
     event.request.headers.get('origin') !== (appConfig?.origin ?? requestOrigin(event.request))
   ) {
     return new Response(`Cross-site ${requestMethod} form submissions are forbidden`, {
@@ -105,13 +118,6 @@ export const handle: Handle = async ({ event, resolve }) => {
     throw redirect(303, '/');
 
   const response = await resolve(event);
-  const tileOrigin = (() => {
-    try {
-      return new URL(privateConfig.tileUrl.replaceAll(/\{[a-z]\}/g, '0')).origin;
-    } catch {
-      return 'https:';
-    }
-  })();
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -119,16 +125,18 @@ export const handle: Handle = async ({ event, resolve }) => {
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=(self), payment=(), usb=()'
   );
-  const contentSecurityPolicy = response.headers.get('Content-Security-Policy');
-  if (contentSecurityPolicy && !privateConfig.tileProxyEnabled) {
-    response.headers.set(
-      'Content-Security-Policy',
-      contentSecurityPolicy.replace(/img-src ([^;]+)/, (_directive, sources: string) => {
-        const values = new Set(sources.split(/\s+/).filter(Boolean));
-        values.add(tileOrigin);
-        return `img-src ${[...values].join(' ')}`;
-      })
-    );
+  if (!privateConfig.tileProxyEnabled) {
+    const contentSecurityPolicy = response.headers.get('Content-Security-Policy');
+    if (contentSecurityPolicy) {
+      response.headers.set(
+        'Content-Security-Policy',
+        contentSecurityPolicy.replace(/img-src ([^;]+)/, (_directive, sources: string) => {
+          const values = new Set(sources.split(/\s+/).filter(Boolean));
+          values.add(tileOrigin);
+          return `img-src ${[...values].join(' ')}`;
+        })
+      );
+    }
   }
   return response;
 };

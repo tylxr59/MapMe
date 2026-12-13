@@ -36,7 +36,7 @@ describe('database and place CRUD', () => {
       .get() as {
       version: number;
     };
-    expect(version.version).toBe(3);
+    expect(version.version).toBe(4);
     expect(
       (database.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode
     ).toBe('wal');
@@ -364,7 +364,7 @@ describe('database and place CRUD', () => {
     const { createBackup, backupPath } = await import('#lib/server/backup/create.js');
     const { inspectRestore } = await import('#lib/server/backup/restore.js');
     const created = await createBackup();
-    expect(created.manifest.schemaVersion).toBe(3);
+    expect(created.manifest.schemaVersion).toBe(4);
     const inspection = await inspectRestore(backupPath(created.id));
     expect(inspection.manifest.database.sha256).toBe(created.manifest.database.sha256);
   });
@@ -525,6 +525,6 @@ describe('database and place CRUD', () => {
           .prepare('SELECT coalesce(max(version), 0) AS version FROM schema_migrations')
           .get() as { version: number }
       ).version
-    ).toBe(3);
+    ).toBe(4);
   });
 });

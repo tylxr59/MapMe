@@ -1,23 +1,118 @@
+<script module lang="ts">
+  export interface CategoryIconOption {
+    name: string;
+    svg: string;
+  }
+
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const iconValidityCache = new Map<string, { valid: boolean; svg: string }>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const searchCache = new Map<string, CategoryIconOption[]>();
+</script>
+
 <script lang="ts">
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Search from '@lucide/svelte/icons/search';
-  import {
-    categoryIconSvg,
-    isValidCategoryIcon,
-    searchCategoryIcons
-  } from '#lib/icons/category-icons.js';
+  import { onDestroy } from 'svelte';
 
   let {
     value,
+    initialSvg = '',
+    suggestedIcons = [],
     onchange
   }: {
     value: string;
-    onchange: (value: string) => void;
+    initialSvg?: string;
+    suggestedIcons?: CategoryIconOption[];
+    onchange: (value: string, svg?: string) => void;
   } = $props();
 
   let query = $state('');
-  const matches = $derived(searchCategoryIcons(query));
-  const valid = $derived(isValidCategoryIcon(value));
+  let matches = $state<CategoryIconOption[]>([]);
+  let valid = $state(true);
+  let previewSvg = $state('');
+  let searchController: AbortController | null = null;
+  let checkController: AbortController | null = null;
+
+  const fallbackSvg = $derived(suggestedIcons[0]?.svg ?? initialSvg);
+
+  $effect(() => {
+    for (const option of suggestedIcons) {
+      if (!iconValidityCache.has(option.name)) {
+        iconValidityCache.set(option.name, { valid: true, svg: option.svg });
+      }
+    }
+    if (value && initialSvg && !iconValidityCache.has(value)) {
+      iconValidityCache.set(value, { valid: true, svg: initialSvg });
+    }
+  });
+
+  $effect(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) {
+      searchController?.abort();
+      matches = suggestedIcons;
+      return;
+    }
+    const cached = searchCache.get(trimmed);
+    if (cached) {
+      matches = cached;
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchController?.abort();
+      const controller = new AbortController();
+      searchController = controller;
+      void fetch(`/api/icons?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((result: { icons?: CategoryIconOption[] } | null) => {
+          if (!result?.icons || searchController !== controller) return;
+          for (const option of result.icons) {
+            iconValidityCache.set(option.name, { valid: true, svg: option.svg });
+          }
+          searchCache.set(trimmed, result.icons);
+          matches = result.icons;
+        })
+        .catch(() => undefined);
+    }, 120);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const iconName = value.trim().toLowerCase();
+    if (!iconName) {
+      valid = false;
+      previewSvg = fallbackSvg;
+      return;
+    }
+    const cached = iconValidityCache.get(iconName);
+    if (cached) {
+      valid = cached.valid;
+      previewSvg = cached.svg;
+      return;
+    }
+    const timer = setTimeout(() => {
+      checkController?.abort();
+      const controller = new AbortController();
+      checkController = controller;
+      void fetch(`/api/icons?check=${encodeURIComponent(iconName)}`, { signal: controller.signal })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((result: { checked?: { valid: boolean; svg: string } } | null) => {
+          if (!result?.checked || checkController !== controller) return;
+          iconValidityCache.set(iconName, result.checked);
+          valid = result.checked.valid;
+          previewSvg = result.checked.svg;
+          if (result.checked.valid) onchange(iconName, result.checked.svg);
+        })
+        .catch(() => undefined);
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+
+  onDestroy(() => {
+    searchController?.abort();
+    checkController?.abort();
+  });
 </script>
 
 <div class="icon-picker">
@@ -29,7 +124,7 @@
   </div>
 
   <div class:invalid={!valid} class="icon-id-field">
-    <span class="selected-preview">{@html categoryIconSvg(value)}</span>
+    <span class="selected-preview">{@html previewSvg || fallbackSvg}</span>
     <input
       name="iconName"
       {value}
@@ -37,7 +132,10 @@
       aria-invalid={!valid}
       aria-describedby={!valid ? 'invalid-icon-help' : undefined}
       placeholder="Lucide icon ID, e.g. target"
-      oninput={(event) => onchange(event.currentTarget.value.trim().toLowerCase())}
+      oninput={(event) => {
+        const next = event.currentTarget.value.trim().toLowerCase();
+        onchange(next, iconValidityCache.get(next)?.svg);
+      }}
     />
   </div>
   {#if !valid}
@@ -55,17 +153,17 @@
   </label>
 
   <div class="icon-results" role="listbox" aria-label="Matching icons">
-    {#each matches as icon (icon)}
+    {#each matches as icon (icon.name)}
       <button
         type="button"
-        class:selected={value === icon}
+        class:selected={value === icon.name}
         role="option"
-        aria-selected={value === icon}
-        title={icon}
-        onclick={() => onchange(icon)}
+        aria-selected={value === icon.name}
+        title={icon.name}
+        onclick={() => onchange(icon.name, icon.svg)}
       >
-        {@html categoryIconSvg(icon)}
-        <span>{icon}</span>
+        {@html icon.svg}
+        <span>{icon.name}</span>
       </button>
     {:else}
       <p>No close matches. You can still paste any Lucide icon ID above.</p>

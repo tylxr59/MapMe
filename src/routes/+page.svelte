@@ -1,5 +1,6 @@
 <script lang="ts">
   import CategoryIcon from '#lib/components/categories/CategoryIcon.svelte';
+  import CategoryIconSprite from '#lib/components/categories/CategoryIconSprite.svelte';
   import { refreshAll } from '$app/navigation';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -14,11 +15,55 @@
   import BrandMark from '#lib/components/brand/BrandMark.svelte';
   import FilterBar from '#lib/components/filters/FilterBar.svelte';
   import PlaceMap from '#lib/components/map/PlaceMap.svelte';
-  import PlaceDetails from '#lib/components/places/PlaceDetails.svelte';
-  import PlaceEditor from '#lib/components/places/PlaceEditor.svelte';
   import PlaceList from '#lib/components/places/PlaceList.svelte';
-  import type { MapPlace, PlaceDetail } from '#lib/types/index.js';
+  import type { Component } from 'svelte';
+  import type {
+    CategoryDTO,
+    MapPlace,
+    PlaceDetail,
+    PlaceListDTO,
+    SafeClientConfig
+  } from '#lib/types/index.js';
   import { onDestroy } from 'svelte';
+
+  type PlaceDetailsComponentType = Component<{
+    place: PlaceDetail;
+    onedit: () => void;
+    onclose: () => void;
+    ondeleted: () => void;
+    onchanged: () => void | Promise<void>;
+  }>;
+  type PlaceEditorComponentType = Component<{
+    place?: PlaceDetail | null;
+    coordinates: { latitude: number; longitude: number };
+    categories: CategoryDTO[];
+    lists: PlaceListDTO[];
+    config: SafeClientConfig;
+    oncoordinates: (coordinates: { latitude: number; longitude: number }) => void;
+    onclose: () => void;
+    onsaved: (placeId: string) => void;
+  }>;
+
+  let PlaceDetailsComponent = $state<PlaceDetailsComponentType | null>(null);
+  let PlaceEditorComponent = $state<PlaceEditorComponentType | null>(null);
+  let detailsLoader: Promise<void> | null = null;
+  let editorLoader: Promise<void> | null = null;
+
+  function loadPlaceDetails(): Promise<void> {
+    if (PlaceDetailsComponent) return Promise.resolve();
+    detailsLoader ??= import('#lib/components/places/PlaceDetails.svelte').then((module) => {
+      PlaceDetailsComponent = module.default;
+    });
+    return detailsLoader;
+  }
+
+  function loadPlaceEditor(): Promise<void> {
+    if (PlaceEditorComponent) return Promise.resolve();
+    editorLoader ??= import('#lib/components/places/PlaceEditor.svelte').then((module) => {
+      PlaceEditorComponent = module.default;
+    });
+    return editorLoader;
+  }
 
   let { data, form } = $props();
   let selectedId = $state<string | null>(null);
@@ -27,6 +72,10 @@
   let editing = $state(false);
   let draft = $state<{ latitude: number; longitude: number } | null>(null);
   let filtersOpen = $state(false);
+  const categoriesById = $derived(
+    new Map(data.categories.map((category) => [category.id, category]))
+  );
+  const listsById = $derived(new Map(data.lists.map((list) => [list.id, list])));
   const quickCategories = $derived(
     data.categories
       .filter((category) => category.placeCount || data.filters.categoryIds.includes(category.id))
@@ -45,19 +94,26 @@
   );
 
   const visibleCount = $derived(data.places.length);
+  const hiddenMapPlaceId = $derived(editorOpen && editing ? selectedId : null);
+
+  const fallbackCategory: Pick<CategoryDTO, 'id' | 'name' | 'color' | 'iconName' | 'iconSvg'> = {
+    id: '',
+    name: 'Other',
+    color: '#5B6472',
+    iconName: 'pin',
+    iconSvg: ''
+  };
 
   const mapPlaces = $derived(
-    data.places
-      .filter((place) => !(editorOpen && editing && place.id === selectedId))
-      .map((place): MapPlace => ({
-        id: place.id,
-        name: place.name,
-        latitude: place.latitude,
-        longitude: place.longitude,
-        isFavorite: place.isFavorite,
-        isArchived: place.isArchived,
-        category: place.category
-      }))
+    data.places.map((place): MapPlace => ({
+      id: place.id,
+      name: place.name,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      isFavorite: place.isFavorite,
+      isArchived: place.isArchived,
+      category: categoriesById.get(place.categoryId) ?? fallbackCategory
+    }))
   );
 
   async function selectPlace(id: string) {
@@ -71,10 +127,13 @@
     mobileSidebarOpen = false;
     loadingDetail = true;
     try {
-      const response = await fetch(`/api/places/${id}`, {
-        cache: 'no-store',
-        signal: controller.signal
-      });
+      const [response] = await Promise.all([
+        fetch(`/api/places/${id}`, {
+          cache: 'no-store',
+          signal: controller.signal
+        }),
+        loadPlaceDetails()
+      ]);
       const result = await response.json();
       if (response.ok && detailRequest === controller && selectedId === id) {
         selectedPlace = result.place;
@@ -92,6 +151,7 @@
   }
 
   function startAdd(coordinates?: { latitude: number; longitude: number }) {
+    void loadPlaceEditor();
     draft = coordinates ?? mapCenter;
     selectedId = null;
     selectedPlace = null;
@@ -151,8 +211,7 @@
     editorOpen = false;
     editing = false;
     draft = null;
-    await refreshAll();
-    await selectPlace(placeId);
+    await Promise.all([refreshAll(), selectPlace(placeId)]);
   }
 
   async function deleted() {
@@ -164,8 +223,7 @@
   async function changed() {
     if (!selectedPlace) return;
     const placeId = selectedPlace.id;
-    await refreshAll();
-    await selectPlace(placeId);
+    await Promise.all([refreshAll(), selectPlace(placeId)]);
   }
 
   onDestroy(() => {
@@ -180,10 +238,11 @@
 </svelte:head>
 
 <div class="app-shell">
+  <CategoryIconSprite categories={data.categories} />
   <main class:collapsed={sidebarCollapsed} class:drawer-open={mobileSidebarOpen}>
     <aside class="sidebar" aria-label="Places sidebar">
       <header class="sidebar-header">
-        <a class="brand" href="/">
+        <a class="brand" href="/" data-sveltekit-preload-data="off">
           <BrandMark size={34} />
           <span class="wordmark">MapMe</span>
         </a>
@@ -209,6 +268,8 @@
         <PlaceList
           filters={data.filters}
           places={data.places}
+          {categoriesById}
+          {listsById}
           {selectedId}
           onselect={selectPlace}
         />
@@ -284,6 +345,7 @@
       <PlaceMap
         places={mapPlaces}
         {selectedId}
+        hiddenId={hiddenMapPlaceId}
         {draft}
         tileUrl={data.config.tileUrl}
         tileAttribution={data.config.tileAttribution}
@@ -295,14 +357,14 @@
         onviewportchange={(coordinates) => (mapCenter = coordinates)}
       />
       {#if !panelOpen && !sidebarCollapsed && quickCategories.length}
-        <nav class="quick-filters" aria-label="Map categories">
+        <nav class="quick-filters" aria-label="Map categories" data-sveltekit-preload-data="off">
           {#each quickCategories.slice(0, 4) as category (category.id)}
             <a
               href={categoryUrl(data.filters, category.id)}
               aria-current={data.filters.categoryIds.includes(category.id) ? 'true' : undefined}
               data-sveltekit-reset="false"
             >
-              <span style:color={category.color}><CategoryIcon {category} /></span><span
+              <span style:color={category.color}><CategoryIcon {category} sprite /></span><span
                 class="category-name"
               >
                 {category.name}
@@ -353,24 +415,35 @@
       {/if}
     </section>
     {#if editorOpen && draft}
-      <aside class="panel">
-        <PlaceEditor
-          place={editing ? selectedPlace : null}
-          coordinates={draft}
-          categories={data.categories}
-          lists={data.lists}
-          config={data.config}
-          oncoordinates={(value) => (draft = value)}
-          onclose={() => ((editorOpen = false), (draft = null))}
-          onsaved={saved}
-        />
-      </aside>
-    {:else if selectedPlace}
+      {#if PlaceEditorComponent}
+        <aside class="panel">
+          <PlaceEditorComponent
+            place={editing ? selectedPlace : null}
+            coordinates={draft}
+            categories={data.categories}
+            lists={data.lists}
+            config={data.config}
+            oncoordinates={(value) => (draft = value)}
+            onclose={() => ((editorOpen = false), (draft = null))}
+            onsaved={saved}
+          />
+        </aside>
+      {:else}
+        <aside class="panel loading" aria-busy="true">
+          <div class="skeleton">
+            <span class="sk sk-title"></span>
+            <span class="sk sk-card"></span>
+          </div>
+          <span class="sr-only">Loading editor…</span>
+        </aside>
+      {/if}
+    {:else if selectedPlace && PlaceDetailsComponent}
       <aside class="panel">
         {#key selectedPlace.id}
-          <PlaceDetails
+          <PlaceDetailsComponent
             place={selectedPlace}
             onedit={() => {
+              void loadPlaceEditor();
               editing = true;
               editorOpen = true;
               draft = { latitude: selectedPlace!.latitude, longitude: selectedPlace!.longitude };

@@ -36,6 +36,15 @@ export interface TileResult {
   lastModified: string | null;
   maxAgeSeconds: number;
   cacheStatus: 'hit' | 'miss' | 'revalidated' | 'stale';
+  notModified?: boolean;
+}
+
+export function etagMatches(header: string | null, etag: string | null): boolean {
+  if (!header || !etag) return false;
+  return header
+    .split(',')
+    .map((value) => value.trim())
+    .some((value) => value === '*' || value === etag);
 }
 
 interface TileCacheOptions {
@@ -97,12 +106,17 @@ async function atomicWrite(path: string, contents: Uint8Array | string): Promise
   }
 }
 
-async function* metadataFiles(directory: string): AsyncGenerator<string> {
-  for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+const INDEX_CONCURRENCY = 32;
+
+async function collectMetadataFiles(directory: string, out: string[]): Promise<void> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  const subdirs: Array<Promise<void>> = [];
+  for (const entry of entries) {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) yield* metadataFiles(path);
-    else if (entry.isFile() && entry.name.endsWith('.json')) yield path;
+    if (entry.isDirectory()) subdirs.push(collectMetadataFiles(path, out));
+    else if (entry.isFile() && entry.name.endsWith('.json')) out.push(path);
   }
+  if (subdirs.length > 0) await Promise.all(subdirs);
 }
 
 export function parseTileCoordinates(
@@ -181,17 +195,38 @@ export class TileCache {
     return this.initialized;
   }
 
+  private touchEntry(key: string, entry: CacheEntry, timestamp: number): void {
+    entry.lastAccessedAt = timestamp;
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+  }
+
   private async index(): Promise<void> {
     await mkdir(this.options.directory, { recursive: true, mode: 0o700 });
-    for await (const metadataPath of metadataFiles(this.options.directory)) {
-      const key = metadataPath
-        .slice(this.options.directory.length + 1, -'.json'.length)
-        .split('\\')
-        .join('/');
-      await this.loadEntry(key, {
-        metadataPath,
-        tilePath: metadataPath.replace(/\.json$/, '.tile')
-      });
+    const files: string[] = [];
+    await collectMetadataFiles(this.options.directory, files);
+    const prefixLength = this.options.directory.length + 1;
+    let cursor = 0;
+    const workerCount = Math.min(INDEX_CONCURRENCY, files.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < files.length) {
+          const metadataPath = files[cursor++];
+          const key = metadataPath.slice(prefixLength, -'.json'.length).split('\\').join('/');
+          await this.loadEntry(key, {
+            metadataPath,
+            tilePath: metadataPath.replace(/\.json$/, '.tile')
+          });
+        }
+      })
+    );
+    // Order the Map oldest-first once so subsequent evictions are O(evicted) instead of O(N log N).
+    const sorted = [...this.entries.entries()].sort(
+      ([, first], [, second]) => first.lastAccessedAt - second.lastAccessedAt
+    );
+    this.entries.clear();
+    for (const [key, entry] of sorted) {
+      this.entries.set(key, entry);
     }
     this.indexed = true;
     this.discovered.clear();
@@ -262,7 +297,7 @@ export class TileCache {
     try {
       const bytes = await readFile(entry.tilePath);
       if (bytes.byteLength !== entry.metadata.size) throw new Error();
-      entry.lastAccessedAt = this.now();
+      this.touchEntry(key, entry, this.now());
       return bytes;
     } catch {
       await this.remove(key, entry);
@@ -367,13 +402,13 @@ export class TileCache {
       metadata,
       lastAccessedAt: this.now()
     };
-    this.entries.set(key, entry);
+    this.touchEntry(key, entry, entry.lastAccessedAt);
     this.totalBytes += metadata.size;
-    await this.enforceLimit();
     return this.result(bytes, metadata, 'miss');
   }
 
   private enforceLimit(): Promise<void> {
+    if (!this.indexed || this.totalBytes <= this.options.maximumBytes) return Promise.resolve();
     const operation = this.eviction.then(() => this.evict());
     this.eviction = operation.catch(() => undefined);
     return operation;
@@ -381,10 +416,7 @@ export class TileCache {
 
   private async evict(): Promise<void> {
     if (!this.indexed || this.totalBytes <= this.options.maximumBytes) return;
-    const oldestFirst = [...this.entries.entries()].sort(
-      ([, first], [, second]) => first.lastAccessedAt - second.lastAccessedAt
-    );
-    for (const [key, entry] of oldestFirst) {
+    for (const [key, entry] of this.entries) {
       if (this.totalBytes <= this.options.maximumBytes) break;
       if (this.inFlight.has(key)) continue;
       this.entries.delete(key);
@@ -396,15 +428,37 @@ export class TileCache {
     }
   }
 
-  async get(coordinates: TileCoordinates, referer: string): Promise<TileResult> {
+  async get(
+    coordinates: TileCoordinates,
+    referer: string,
+    options?: { ifNoneMatch?: string | null }
+  ): Promise<TileResult> {
     void this.initialize();
     const key = this.key(coordinates);
     const existingRequest = this.inFlight.get(key);
     if (existingRequest) return existingRequest;
 
+    // Fast path for warm in-memory hits avoids registering inFlight or touching disk on 304.
+    const cached = this.entries.get(key);
+    if (cached && cached.metadata.expiresAt > this.now()) {
+      if (etagMatches(options?.ifNoneMatch ?? null, cached.metadata.etag)) {
+        this.touchEntry(key, cached, this.now());
+        return { ...this.result(new Uint8Array(0), cached.metadata, 'hit'), notModified: true };
+      }
+      const bytes = await this.read(key, cached);
+      if (bytes) return this.result(bytes, cached.metadata, 'hit');
+    }
+
     const operation = (async () => {
       let entry = await this.loadEntry(key, this.paths(coordinates));
       if (entry) {
+        if (
+          entry.metadata.expiresAt > this.now() &&
+          etagMatches(options?.ifNoneMatch ?? null, entry.metadata.etag)
+        ) {
+          this.touchEntry(key, entry, this.now());
+          return { ...this.result(new Uint8Array(0), entry.metadata, 'hit'), notModified: true };
+        }
         const bytes = await this.read(key, entry);
         if (!bytes) entry = null;
         else if (entry.metadata.expiresAt > this.now()) {
@@ -418,7 +472,9 @@ export class TileCache {
       return await operation;
     } finally {
       this.inFlight.delete(key);
-      await this.enforceLimit();
+      if (this.indexed && this.totalBytes > this.options.maximumBytes) {
+        await this.enforceLimit();
+      }
     }
   }
 }

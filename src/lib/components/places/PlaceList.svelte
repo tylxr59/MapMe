@@ -3,21 +3,107 @@
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import SearchX from '@lucide/svelte/icons/search-x';
-  import type { PlaceFilters, PlaceSummary } from '#lib/types/index.js';
+  import { onMount } from 'svelte';
+  import type {
+    CategoryDTO,
+    CompactPlaceSummary,
+    PlaceFilters,
+    PlaceListDTO
+  } from '#lib/types/index.js';
   import { filterUrl } from '../filters/links';
   import PlaceListItem from './PlaceListItem.svelte';
 
+  const VIRTUALIZE_THRESHOLD = 60;
+  const SSR_INITIAL_ROWS = 40;
+  const OVERSCAN_ROWS = 10;
+  const DEFAULT_ROW_HEIGHT = 88;
+
   let {
     places,
+    categoriesById,
+    listsById,
     filters,
     selectedId,
     onselect
   }: {
-    places: PlaceSummary[];
+    places: CompactPlaceSummary[];
+    categoriesById: Map<string, CategoryDTO>;
+    listsById: Map<string, PlaceListDTO>;
     filters: PlaceFilters;
     selectedId: string | null;
     onselect: (id: string) => void;
   } = $props();
+
+  let listEl = $state<HTMLDivElement | null>(null);
+  let scrollTop = $state(0);
+  let viewportHeight = $state(0);
+  let rowHeight = $state(DEFAULT_ROW_HEIGHT);
+
+  const virtualized = $derived(places.length > VIRTUALIZE_THRESHOLD);
+  const startIndex = $derived.by(() => {
+    if (!virtualized) return 0;
+    if (!viewportHeight) return 0;
+    return Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS);
+  });
+  const endIndex = $derived.by(() => {
+    if (!virtualized) return places.length;
+    if (!viewportHeight) return Math.min(places.length, SSR_INITIAL_ROWS);
+    const visibleCount = Math.ceil(viewportHeight / rowHeight) + OVERSCAN_ROWS * 2;
+    return Math.min(places.length, startIndex + visibleCount);
+  });
+  const visiblePlaces = $derived(places.slice(startIndex, endIndex));
+  const totalHeight = $derived(places.length * rowHeight);
+  const offsetY = $derived(startIndex * rowHeight);
+
+  const fallbackCategory: CategoryDTO = {
+    id: '',
+    name: 'Other',
+    iconName: 'pin',
+    iconSvg: '',
+    color: '#5B6472',
+    sortOrder: 999,
+    isSystem: true
+  };
+  const fallbackList: PlaceListDTO = {
+    id: '',
+    name: 'Saved',
+    sortOrder: 0,
+    isSystem: true
+  };
+
+  function measureRowHeight() {
+    const firstRow = listEl?.querySelector<HTMLElement>('.place-row');
+    if (firstRow) {
+      const measured = firstRow.getBoundingClientRect().height;
+      if (measured > 20) rowHeight = measured;
+    }
+  }
+
+  onMount(() => {
+    if (!listEl) return;
+    viewportHeight = listEl.clientHeight;
+    measureRowHeight();
+    const observer = new ResizeObserver(() => {
+      if (!listEl) return;
+      viewportHeight = listEl.clientHeight;
+      measureRowHeight();
+    });
+    observer.observe(listEl);
+    return () => observer.disconnect();
+  });
+
+  // Scroll the selected place into view when selected from the map in a virtualized list.
+  $effect(() => {
+    if (!virtualized || !selectedId || !listEl || !viewportHeight) return;
+    const index = places.findIndex((place) => place.id === selectedId);
+    if (index < 0) return;
+    const itemTop = index * rowHeight;
+    const itemBottom = itemTop + rowHeight;
+    if (itemTop < listEl.scrollTop || itemBottom > listEl.scrollTop + viewportHeight) {
+      listEl.scrollTop = Math.max(0, itemTop - (viewportHeight - rowHeight) / 2);
+      scrollTop = listEl.scrollTop;
+    }
+  });
 
   const filtered = $derived(
     Boolean(
@@ -52,17 +138,43 @@
       </select>
     </label>
   </div>
-  <div class="place-list">
-    {#each places as place (place.id)}
-      <PlaceListItem
-        {place}
-        selected={place.id === selectedId}
-        onselect={() => onselect(place.id)}
-      />
-    {/each}
+  <div
+    class="place-list"
+    bind:this={listEl}
+    onscroll={(event) => {
+      if (virtualized) scrollTop = event.currentTarget.scrollTop;
+    }}
+  >
+    {#if virtualized}
+      <div class="virtual-spacer" style:height={`${totalHeight}px`}>
+        <div class="virtual-window" style:transform={`translateY(${offsetY}px)`}>
+          {#each visiblePlaces as place, index (place.id)}
+            <PlaceListItem
+              {place}
+              category={categoriesById.get(place.categoryId) ?? fallbackCategory}
+              list={listsById.get(place.listId) ?? fallbackList}
+              selected={place.id === selectedId}
+              showDivider={startIndex + index > 0}
+              onselect={() => onselect(place.id)}
+            />
+          {/each}
+        </div>
+      </div>
+    {:else}
+      {#each places as place, index (place.id)}
+        <PlaceListItem
+          {place}
+          category={categoriesById.get(place.categoryId) ?? fallbackCategory}
+          list={listsById.get(place.listId) ?? fallbackList}
+          selected={place.id === selectedId}
+          showDivider={index > 0}
+          onselect={() => onselect(place.id)}
+        />
+      {/each}
+    {/if}
   </div>
 {:else}
-  <div class="empty">
+  <div class="empty" data-sveltekit-preload-data="off">
     {#if filtered}
       <SearchX size={36} />
       <strong>No matching places</strong>
@@ -141,6 +253,15 @@
     flex: 1;
     overflow: auto;
     padding: 0 0.6rem 0.7rem;
+  }
+  .virtual-spacer {
+    position: relative;
+    width: 100%;
+  }
+  .virtual-window {
+    position: absolute;
+    inset: 0 0 auto 0;
+    will-change: transform;
   }
   .empty {
     min-height: 0;

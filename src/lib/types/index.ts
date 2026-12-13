@@ -60,6 +60,22 @@ export interface PlaceInput {
   extraProperties?: Record<string, unknown>;
 }
 
+export interface CompactPlaceSummary {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  categoryId: string;
+  listId: string;
+  isFavorite: boolean;
+  isArchived: boolean;
+  rating: number | null;
+  dateVisited: string | null;
+  updatedAt: string;
+  attachmentCount: number;
+}
+
 export interface PlaceSummary {
   id: string;
   name: string;

@@ -16,9 +16,13 @@ if [ "$(id -u)" = "0" ]; then
     usermod --uid "$MAPME_PUID" mapme
   fi
 
-  mkdir -p "${DATABASE_PATH%/*}" "${UPLOAD_PATH:-/data/uploads}" "${BACKUP_PATH:-/data/backups}"
-  chown -R "$MAPME_PUID:$MAPME_PGID" /data
-  chmod 700 /data "${UPLOAD_PATH:-/data/uploads}" "${BACKUP_PATH:-/data/backups}"
+  tile_cache_dir="${TILE_CACHE_PATH:-/data/tile-cache}"
+  mkdir -p "${DATABASE_PATH%/*}" "${UPLOAD_PATH:-/data/uploads}" "${BACKUP_PATH:-/data/backups}" "$tile_cache_dir"
+  find /data -path "$tile_cache_dir" -prune -o \( ! -uid "$MAPME_PUID" -o ! -gid "$MAPME_PGID" \) -exec chown -h "$MAPME_PUID:$MAPME_PGID" {} +
+  if [ "$(stat -c '%u:%g' "$tile_cache_dir")" != "$MAPME_PUID:$MAPME_PGID" ]; then
+    chown -R "$MAPME_PUID:$MAPME_PGID" "$tile_cache_dir"
+  fi
+  chmod 700 /data "${UPLOAD_PATH:-/data/uploads}" "${BACKUP_PATH:-/data/backups}" "$tile_cache_dir"
 
   case "${1:-}" in
     hash-password|restore-backup)

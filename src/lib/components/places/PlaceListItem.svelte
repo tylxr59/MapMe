@@ -4,15 +4,21 @@
   import Camera from '@lucide/svelte/icons/camera';
   import Heart from '@lucide/svelte/icons/heart';
   import Star from '@lucide/svelte/icons/star';
-  import type { PlaceSummary } from '#lib/types/index.js';
+  import type { CategoryDTO, CompactPlaceSummary, PlaceListDTO } from '#lib/types/index.js';
 
   let {
     place,
+    category,
+    list,
     selected,
+    showDivider = true,
     onselect
   }: {
-    place: PlaceSummary;
+    place: CompactPlaceSummary;
+    category: CategoryDTO;
+    list: PlaceListDTO;
     selected: boolean;
+    showDivider?: boolean;
     onselect: () => void;
   } = $props();
 </script>
@@ -20,23 +26,24 @@
 <button
   class:selected
   class:archived={place.isArchived}
+  class:no-divider={!showDivider}
   class="place-row"
   type="button"
   onclick={onselect}
   aria-current={selected ? 'true' : undefined}
-  style:--category={place.category.color}
+  style:--category={category.color}
 >
-  <span class="category-tile" aria-hidden="true"><CategoryIcon category={place.category} /></span>
+  <span class="category-tile" aria-hidden="true"><CategoryIcon {category} sprite /></span>
   <span class="copy">
     <strong>{place.name}</strong>
-    <span class="address">{place.address || place.category.name}</span>
+    <span class="address">{place.address || category.name}</span>
     <span class="meta">
       {#if place.rating}
         <span class="rating" aria-label={`${place.rating} out of 5 stars`}>
           <Star size={13} fill="currentColor" />{place.rating}
         </span>
       {/if}
-      <span class="list-name">{place.list.name}</span>
+      <span class="list-name">{list.name}</span>
       {#if place.attachmentCount}<span><Camera size={13} /> {place.attachmentCount}</span>{/if}
       {#if place.isArchived}<span><Archive size={13} aria-label="Archived" /></span>{/if}
     </span>
@@ -50,6 +57,7 @@
   .place-row {
     position: relative;
     width: 100%;
+    height: 5.5rem;
     display: flex;
     align-items: flex-start;
     gap: 0.85rem;
@@ -60,7 +68,7 @@
     background: transparent;
     transition: background 140ms ease;
   }
-  .place-row:not(:first-child)::before {
+  .place-row:not(.no-divider)::before {
     content: '';
     position: absolute;
     inset: 0 0.75rem auto 4.25rem;

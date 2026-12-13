@@ -10,16 +10,24 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
   import CategoryIconPicker from '#lib/components/categories/CategoryIconPicker.svelte';
-  import { categoryIconSvg } from '#lib/icons/category-icons.js';
 
   let { data, form } = $props();
   let showCreate = $state(false);
   let newIcon = $state('pin');
+  let newIconSvg = $state('');
   let newColor = $state('#26734C');
   let draftIcons = $state<Record<string, string>>({});
+  let draftIconSvgs = $state<Record<string, string>>({});
   let draftColors = $state<Record<string, string>>({});
+  let openCards = $state<Record<string, boolean>>({});
 
+  const defaultPinSvg = $derived(
+    data.suggestedIcons.find((icon) => icon.name === 'pin')?.svg ??
+      data.suggestedIcons[0]?.svg ??
+      ''
+  );
   const categoryIcon = (id: string, fallback: string) => draftIcons[id] ?? fallback;
+  const categorySvg = (id: string, fallback: string) => draftIconSvgs[id] ?? fallback;
   const categoryColor = (id: string, fallback: string) => draftColors[id] ?? fallback;
   const placeLabel = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`;
   const totalPlaces = () =>
@@ -71,7 +79,7 @@
   <section class="create-card" id="new-category">
     <div class="create-intro">
       <div class="marker-preview large" style:background={newColor}>
-        {@html categoryIconSvg(newIcon)}
+        {@html newIconSvg || defaultPinSvg}
       </div>
       <div>
         <h2>Create a category</h2>
@@ -84,7 +92,15 @@
         <input name="name" required maxlength="80" placeholder="e.g. Bookstores" />
       </label>
       <div class="icon-field">
-        <CategoryIconPicker value={newIcon} onchange={(value) => (newIcon = value)} />
+        <CategoryIconPicker
+          value={newIcon}
+          initialSvg={newIconSvg || defaultPinSvg}
+          suggestedIcons={data.suggestedIcons}
+          onchange={(value, svg) => {
+            newIcon = value;
+            if (svg) newIconSvg = svg;
+          }}
+        />
       </div>
       <label class="color-field">
         <span>Color</span>
@@ -112,10 +128,15 @@
 
 <section class="category-list" aria-label="Your categories">
   {#each data.categories as category (category.id)}
-    <details class="category-card">
+    <details
+      class="category-card"
+      ontoggle={(event) => {
+        openCards[category.id] = event.currentTarget.open;
+      }}
+    >
       <summary>
         <span class="marker-preview" style:background={categoryColor(category.id, category.color)}>
-          {@html categoryIconSvg(categoryIcon(category.id, category.iconName))}
+          {@html categorySvg(category.id, category.iconSvg)}
         </span>
         <span class="category-summary">
           <span class="category-name">
@@ -131,78 +152,83 @@
         <span class="edit-affordance">Edit <ChevronDown size={16} /></span>
       </summary>
 
-      <div class="editor">
-        <form method="POST" action="?/save" use:enhance class="edit-form">
-          <input type="hidden" name="id" value={category.id} />
-          <input type="hidden" name="sortOrder" value={category.sortOrder} />
-          <label class="name-field">
-            <span>Name</span>
-            <input name="name" value={category.name} required maxlength="80" />
-          </label>
-          <div class="icon-field">
-            <CategoryIconPicker
-              value={categoryIcon(category.id, category.iconName)}
-              onchange={(value) => {
-                draftIcons[category.id] = value;
-              }}
-            />
-          </div>
-          <label class="color-field">
-            <span>Color</span>
-            <span class="color-control">
-              <input
-                name="color"
-                type="color"
-                value={category.color}
-                aria-label={`${category.name} marker color`}
-                oninput={(event) => {
-                  draftColors[category.id] = event.currentTarget.value;
+      {#if openCards[category.id]}
+        <div class="editor">
+          <form method="POST" action="?/save" use:enhance class="edit-form">
+            <input type="hidden" name="id" value={category.id} />
+            <input type="hidden" name="sortOrder" value={category.sortOrder} />
+            <label class="name-field">
+              <span>Name</span>
+              <input name="name" value={category.name} required maxlength="80" />
+            </label>
+            <div class="icon-field">
+              <CategoryIconPicker
+                value={categoryIcon(category.id, category.iconName)}
+                initialSvg={categorySvg(category.id, category.iconSvg)}
+                suggestedIcons={data.suggestedIcons}
+                onchange={(value, svg) => {
+                  draftIcons[category.id] = value;
+                  if (svg) draftIconSvgs[category.id] = svg;
                 }}
               />
-              <output>{categoryColor(category.id, category.color).toUpperCase()}</output>
-            </span>
-          </label>
-          <button type="submit" class="primary-button save-button">
-            <Save size={16} /> Save changes
-          </button>
-        </form>
+            </div>
+            <label class="color-field">
+              <span>Color</span>
+              <span class="color-control">
+                <input
+                  name="color"
+                  type="color"
+                  value={category.color}
+                  aria-label={`${category.name} marker color`}
+                  oninput={(event) => {
+                    draftColors[category.id] = event.currentTarget.value;
+                  }}
+                />
+                <output>{categoryColor(category.id, category.color).toUpperCase()}</output>
+              </span>
+            </label>
+            <button type="submit" class="primary-button save-button">
+              <Save size={16} /> Save changes
+            </button>
+          </form>
 
-        <div class="editor-footer">
-          {#if category.isSystem}
-            <p class="system-note">
-              <LockKeyhole size={15} />
-              This is MapMe’s fallback category. You can customize it, but it can’t be deleted.
-            </p>
-          {:else}
-            <details class="danger-disclosure">
-              <summary><Trash2 size={15} /> Delete category</summary>
-              <div class="danger-content">
-                <div>
-                  <strong>Move its places before deleting</strong>
-                  <p>
-                    {placeLabel(category.placeCount ?? 0)} will be reassigned so nothing disappears from
-                    your map.
-                  </p>
+          <div class="editor-footer">
+            {#if category.isSystem}
+              <p class="system-note">
+                <LockKeyhole size={15} />
+                This is MapMe’s fallback category. You can customize it, but it can’t be deleted.
+              </p>
+            {:else}
+              <details class="danger-disclosure">
+                <summary><Trash2 size={15} /> Delete category</summary>
+                <div class="danger-content">
+                  <div>
+                    <strong>Move its places before deleting</strong>
+                    <p>
+                      {placeLabel(category.placeCount ?? 0)} will be reassigned so nothing disappears
+                      from your map.
+                    </p>
+                  </div>
+                  <form method="POST" action="?/delete" use:enhance>
+                    <input type="hidden" name="id" value={category.id} />
+                    <label>
+                      <span>Reassign to</span>
+                      <select name="replacementId" required>
+                        {#each data.categories.filter((item) => item.id !== category.id) as replacement (replacement.id)}
+                          <option value={replacement.id}>{replacement.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    <button type="submit" class="delete-button">
+                      <Trash2 size={15} /> Delete {category.name}
+                    </button>
+                  </form>
                 </div>
-                <form method="POST" action="?/delete" use:enhance>
-                  <input type="hidden" name="id" value={category.id} />
-                  <label>
-                    <span>Reassign to</span>
-                    <select name="replacementId" required>
-                      {#each data.categories.filter((item) => item.id !== category.id) as replacement (replacement.id)}
-                        <option value={replacement.id}>{replacement.name}</option>
-                      {/each}
-                    </select>
-                  </label>
-                  <button type="submit" class="delete-button">
-                    <Trash2 size={15} /> Delete {category.name}
-                  </button>
-                </form>
-              </div>
-            </details>
-          {/if}
+              </details>
+            {/if}
+          </div>
         </div>
-      </div>
+      {/if}
     </details>
   {:else}
     <div class="empty-state">

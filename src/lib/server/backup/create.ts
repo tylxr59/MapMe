@@ -1,5 +1,5 @@
 import * as archiverModule from 'archiver';
-import type { Archiver, ArchiverOptions } from 'archiver';
+import type { Archiver, ArchiverOptions, ZipEntryData } from 'archiver';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -51,17 +51,30 @@ export async function createBackup(): Promise<{
         uploadPaths.push(`uploads/originals/${attachment.storage_name}`);
         uploadPaths.push(`uploads/thumbnails/${attachment.thumbnail_storage_name}`);
       }
-      const uploads = [];
-      for (const relativePath of uploadPaths) {
-        const [, directory, name] = relativePath.split('/');
-        const source = safeStoragePath(
-          directory === 'originals' ? storagePaths.originals : storagePaths.thumbnails,
-          name
-        );
-        const info = await stat(source);
-        uploads.push({ path: relativePath, size: info.size, sha256: await sha256File(source) });
-      }
-      const databaseInfo = await stat(snapshotPath);
+      const uploads: Array<{ path: string; size: number; sha256: string }> = new Array(
+        uploadPaths.length
+      );
+      let cursor = 0;
+      const hashConcurrency = Math.min(8, uploadPaths.length);
+      await Promise.all(
+        Array.from({ length: hashConcurrency }, async () => {
+          while (cursor < uploadPaths.length) {
+            const index = cursor++;
+            const relativePath = uploadPaths[index];
+            const [, directory, name] = relativePath.split('/');
+            const source = safeStoragePath(
+              directory === 'originals' ? storagePaths.originals : storagePaths.thumbnails,
+              name
+            );
+            const [info, sha256] = await Promise.all([stat(source), sha256File(source)]);
+            uploads[index] = { path: relativePath, size: info.size, sha256 };
+          }
+        })
+      );
+      const [databaseInfo, databaseSha256] = await Promise.all([
+        stat(snapshotPath),
+        sha256File(snapshotPath)
+      ]);
       const manifest: BackupManifest = {
         formatVersion: 1,
         appVersion,
@@ -70,7 +83,7 @@ export async function createBackup(): Promise<{
         database: {
           path: 'database.sqlite',
           size: databaseInfo.size,
-          sha256: await sha256File(snapshotPath)
+          sha256: databaseSha256
         },
         uploads,
         attachmentCount: attachments.length
@@ -88,12 +101,13 @@ export async function createBackup(): Promise<{
       archive.file(snapshotPath, { name: 'database.sqlite' });
       for (const upload of uploads) {
         const [, directory, name] = upload.path.split('/');
+        // JPEG, PNG, and WebP uploads are already compressed; storing avoids wasted deflate CPU.
         archive.file(
           safeStoragePath(
             directory === 'originals' ? storagePaths.originals : storagePaths.thumbnails,
             name
           ),
-          { name: upload.path }
+          { name: upload.path, store: true } as ZipEntryData
         );
       }
       await archive.finalize();

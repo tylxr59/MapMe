@@ -1,4 +1,6 @@
 <script lang="ts">
+  import 'leaflet/dist/leaflet.css';
+  import 'leaflet.markercluster/dist/MarkerCluster.css';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import LocateFixed from '@lucide/svelte/icons/locate-fixed';
   import Scan from '@lucide/svelte/icons/scan';
@@ -6,9 +8,14 @@
   import { onMount } from 'svelte';
   import type { MapPlace } from '#lib/types/index.js';
 
+  // Begin fetching the Leaflet chunk as soon as this module evaluates in the browser
+  // rather than waiting for full page hydration + onMount().
+  const leafletPromise = typeof window !== 'undefined' ? import('leaflet') : null;
+
   let {
     places,
     selectedId = null,
+    hiddenId = null,
     draft = null,
     tileUrl,
     tileAttribution,
@@ -21,6 +28,7 @@
   }: {
     places: MapPlace[];
     selectedId?: string | null;
+    hiddenId?: string | null;
     draft?: { latitude: number; longitude: number } | null;
     tileUrl: string;
     tileAttribution: string;
@@ -32,11 +40,23 @@
     onviewportchange?: (coordinates: { latitude: number; longitude: number }) => void;
   } = $props();
 
+  interface MarkerRecord {
+    marker: import('leaflet').Marker;
+    place: MapPlace;
+    signature: string;
+    tooltipBound: boolean;
+    hidden: boolean;
+  }
+
   let container: HTMLDivElement;
   let map: import('leaflet').Map | null = null;
   let cluster: import('leaflet').MarkerClusterGroup | null = null;
   let draftMarker: import('leaflet').Marker | null = null;
   let leaflet: typeof import('leaflet') | null = null;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const markersById = new Map<string, MarkerRecord>();
+  let appliedSelectedId: string | null = null;
+  let appliedHiddenId: string | null = null;
   let initialTileState = $state<'loading' | 'slow' | 'ready'>('loading');
   let locating = $state(false);
   const placeFocusZoom = 15;
@@ -90,14 +110,28 @@
     );
   }
 
-  function markerHtml(place: MapPlace): string {
+  function markerHtml(place: MapPlace, isSelected: boolean): string {
     const classes = ['mapme-marker-wrap'];
-    if (place.id === selectedId) classes.push('is-selected');
+    if (isSelected) classes.push('is-selected');
     if (place.isArchived) classes.push('is-archived');
     const badge = place.isFavorite
       ? `<span class="mapme-favorite" aria-hidden="true">${heartSvg}</span>`
       : '';
     return `<div class="${classes.join(' ')}" style="--pin:${place.category.color}"><div class="mapme-marker">${place.category.iconSvg}${badge}</div></div>`;
+  }
+
+  function createMarkerIcon(place: MapPlace, isSelected: boolean) {
+    return leaflet!.divIcon({
+      html: markerHtml(place, isSelected),
+      className: '',
+      iconSize: [34, 34],
+      iconAnchor: [17, 34],
+      popupAnchor: [0, -34]
+    });
+  }
+
+  function placeSignature(place: MapPlace): string {
+    return `${place.latitude}|${place.longitude}|${place.name}|${place.isFavorite ? 1 : 0}|${place.isArchived ? 1 : 0}|${place.category.color}|${place.category.iconName}`;
   }
 
   function clusterIcon(group: import('leaflet').MarkerCluster) {
@@ -121,34 +155,130 @@
     map.setView([latitude, longitude], zoom ?? map.getZoom(), { animate });
   }
 
-  function refreshMarkers() {
+  function bindTooltipLazily(record: MarkerRecord) {
+    if (record.tooltipBound) return;
+    record.tooltipBound = true;
+    record.marker.bindTooltip(record.place.name, {
+      direction: 'top',
+      offset: [0, record.place.isFavorite ? -46 : -30],
+      className: 'mapme-tooltip'
+    });
+  }
+
+  function updateMarkerVisual(record: MarkerRecord, isSelected: boolean) {
+    record.marker.setIcon(createMarkerIcon(record.place, isSelected));
+    record.marker.setZIndexOffset(isSelected ? 500 : 0);
+    const title = record.place.isFavorite ? `${record.place.name} · Favorite` : record.place.name;
+    record.marker.options.title = title;
+    const element = record.marker.getElement();
+    if (element) element.title = title;
+  }
+
+  function syncMarkers() {
     if (!leaflet || !map || !cluster) return;
-    cluster.clearLayers();
-    const markers: import('leaflet').Marker[] = [];
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const nextIds = new Set<string>();
+    const toAdd: import('leaflet').Marker[] = [];
+    const toRemove: import('leaflet').Marker[] = [];
+
     for (const place of places) {
-      const marker = leaflet.marker([place.latitude, place.longitude], {
-        icon: leaflet.divIcon({
-          html: markerHtml(place),
-          className: '',
-          iconSize: [34, 34],
-          iconAnchor: [17, 34],
-          popupAnchor: [0, -34]
-        }),
-        title: place.isFavorite ? `${place.name} · Favorite` : place.name,
-        zIndexOffset: place.id === selectedId ? 500 : 0
-      });
-      marker.bindTooltip(place.name, {
-        direction: 'top',
-        offset: [0, place.isFavorite ? -46 : -30],
-        className: 'mapme-tooltip'
-      });
-      marker.on('click', () => onselect(place.id));
-      markers.push(marker);
-      if (place.id === selectedId) {
-        focusPin(place.latitude, place.longitude, Math.min(placeFocusZoom, tileMaxZoom));
+      nextIds.add(place.id);
+      const signature = placeSignature(place);
+      const existing = markersById.get(place.id);
+      const isSelected = place.id === appliedSelectedId;
+      const shouldHide = place.id === appliedHiddenId;
+
+      if (!existing) {
+        const marker = leaflet.marker([place.latitude, place.longitude], {
+          icon: createMarkerIcon(place, isSelected),
+          title: place.isFavorite ? `${place.name} · Favorite` : place.name,
+          zIndexOffset: isSelected ? 500 : 0
+        });
+        const record: MarkerRecord = {
+          marker,
+          place,
+          signature,
+          tooltipBound: false,
+          hidden: shouldHide
+        };
+        marker.on('mouseover', () => {
+          bindTooltipLazily(record);
+          marker.openTooltip();
+        });
+        marker.on('click', () => onselect(place.id));
+        markersById.set(place.id, record);
+        if (!shouldHide) toAdd.push(marker);
+      } else if (existing.signature !== signature) {
+        const moved =
+          existing.place.latitude !== place.latitude ||
+          existing.place.longitude !== place.longitude;
+        existing.place = place;
+        existing.signature = signature;
+        if (moved) existing.marker.setLatLng([place.latitude, place.longitude]);
+        updateMarkerVisual(existing, isSelected);
+        if (existing.tooltipBound) {
+          existing.marker.unbindTooltip();
+          existing.tooltipBound = false;
+        }
       }
     }
-    cluster.addLayers(markers);
+
+    for (const [id, record] of markersById) {
+      if (!nextIds.has(id)) {
+        if (!record.hidden) toRemove.push(record.marker);
+        markersById.delete(id);
+        if (appliedSelectedId === id) appliedSelectedId = null;
+        if (appliedHiddenId === id) appliedHiddenId = null;
+      }
+    }
+
+    if (toRemove.length) cluster.removeLayers(toRemove);
+    if (toAdd.length) cluster.addLayers(toAdd);
+    syncSelection();
+    syncHidden();
+  }
+
+  function syncSelection() {
+    if (!leaflet || !map || !cluster) return;
+    if (appliedSelectedId === selectedId) return;
+    const previous = appliedSelectedId ? markersById.get(appliedSelectedId) : undefined;
+    if (previous) updateMarkerVisual(previous, false);
+    if (!selectedId) {
+      appliedSelectedId = null;
+      return;
+    }
+    const next = markersById.get(selectedId);
+    if (!next) {
+      appliedSelectedId = null;
+      return;
+    }
+    updateMarkerVisual(next, true);
+    focusPin(next.place.latitude, next.place.longitude, Math.min(placeFocusZoom, tileMaxZoom));
+    appliedSelectedId = selectedId;
+  }
+
+  function syncHidden() {
+    if (!leaflet || !map || !cluster) return;
+    if (appliedHiddenId === hiddenId) return;
+    const previous = appliedHiddenId ? markersById.get(appliedHiddenId) : undefined;
+    if (previous && previous.hidden) {
+      previous.hidden = false;
+      cluster.addLayer(previous.marker);
+    }
+    if (!hiddenId) {
+      appliedHiddenId = null;
+      return;
+    }
+    const next = markersById.get(hiddenId);
+    if (!next) {
+      appliedHiddenId = null;
+      return;
+    }
+    if (!next.hidden) {
+      next.hidden = true;
+      cluster.removeLayer(next.marker);
+    }
+    appliedHiddenId = hiddenId;
   }
 
   function refreshDraft() {
@@ -185,8 +315,17 @@
 
   $effect(() => {
     void places;
+    syncMarkers();
+  });
+
+  $effect(() => {
     void selectedId;
-    refreshMarkers();
+    syncSelection();
+  });
+
+  $effect(() => {
+    void hiddenId;
+    syncHidden();
   });
 
   $effect(() => {
@@ -199,7 +338,7 @@
     let resizeObserver: ResizeObserver | undefined;
     let slowTileTimer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
-      const leafletModule = await import('leaflet');
+      const leafletModule = await (leafletPromise ?? import('leaflet'));
       leaflet = leafletModule.default;
       if (destroyed) return;
       const saved = localStorage.getItem('mapme.viewport');
@@ -251,6 +390,7 @@
       cluster = leaflet.markerClusterGroup({
         showCoverageOnHover: false,
         maxClusterRadius: 48,
+        chunkedLoading: true,
         iconCreateFunction: clusterIcon
       });
       map.addLayer(cluster);
@@ -261,21 +401,24 @@
       const initialCenter = map.getCenter();
       onviewportchange?.({ latitude: initialCenter.lat, longitude: initialCenter.lng });
       if (!saved) centerOnCurrentLocation(true);
-      refreshMarkers();
+      syncMarkers();
       refreshDraft();
       resizeObserver = new ResizeObserver(() =>
         // Keep the visual center fixed while side panels slide in and out.
         map?.invalidateSize({ pan: true, animate: false, debounceMoveend: true })
       );
       resizeObserver.observe(container);
-      setTimeout(() => map?.invalidateSize(), 0);
     })();
     return () => {
       destroyed = true;
       clearTimeout(slowTileTimer);
       resizeObserver?.disconnect();
+      markersById.clear();
+      appliedSelectedId = null;
+      appliedHiddenId = null;
       map?.remove();
       map = null;
+      cluster = null;
     };
   });
 </script>

@@ -6,7 +6,7 @@ import { filtersSchema } from '#lib/schemas/filters.js';
 import { placeFavoriteSchema, placeIdSchema, placeInputSchema } from '#lib/schemas/place.js';
 import { listCategories } from '#lib/server/db/queries/categories.js';
 import { listPlaceLists } from '#lib/server/db/queries/lists.js';
-import { listPlaces } from '#lib/server/db/queries/places.js';
+import { listCompactPlaces } from '#lib/server/db/queries/places.js';
 import {
   createPlace,
   deletePlace,
@@ -27,7 +27,7 @@ export const load: PageServerLoad = ({ url }) => {
   return {
     categories: listCategories(),
     lists: listPlaceLists(),
-    places: listPlaces(parsedFilters),
+    places: listCompactPlaces(parsedFilters),
     filters: parsedFilters
   };
 };

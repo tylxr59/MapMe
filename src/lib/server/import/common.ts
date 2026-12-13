@@ -4,12 +4,10 @@ import { join } from 'node:path';
 import { normalizeName } from '#lib/schemas/common.js';
 import { placeInputSchema } from '#lib/schemas/place.js';
 import type {
-  CategoryDTO,
   ImportPreview,
   ImportRecordResult,
   PlaceInput,
-  PlaceLinkInput,
-  PlaceListDTO
+  PlaceLinkInput
 } from '#lib/types/index.js';
 import { listCategories } from '#lib/server/db/queries/categories.js';
 import { listPlaceLists } from '#lib/server/db/queries/lists.js';
@@ -75,26 +73,6 @@ function legacyStatusListName(value: unknown): string {
   );
 }
 
-function categoryId(value: unknown, categories: CategoryDTO[]): string {
-  const normalized = normalizeName(String(value ?? ''));
-  return (
-    categories.find(
-      (category) => category.id === value || normalizeName(category.name) === normalized
-    )?.id ?? OTHER_CATEGORY_ID
-  );
-}
-
-function listId(value: unknown, legacyStatus: unknown, lists: PlaceListDTO[]): string {
-  const requested = normalizeName(String(value ?? ''));
-  const legacyName = normalizeName(legacyStatusListName(legacyStatus));
-  return (
-    lists.find((list) => list.id === value || normalizeName(list.name) === requested)?.id ??
-    lists.find((list) => normalizeName(list.name) === legacyName)?.id ??
-    lists.find((list) => list.isSystem)?.id ??
-    lists[0]?.id
-  );
-}
-
 function linkValues(value: unknown, sourceUrl: unknown): PlaceLinkInput[] {
   let parsed = value;
   if (typeof value === 'string' && value.trim()) {
@@ -131,7 +109,26 @@ export function parseImportSource(format: ParsedImport['format'], content: strin
 export function buildImportPreview(parsed: ParsedImport, token: string): ImportPreview {
   const categories = listCategories();
   const lists = listPlaceLists();
+  const categoryById = new Map(categories.map((category) => [category.id, category.id]));
+  const categoryByName = new Map(
+    categories.map((category) => [normalizeName(category.name), category.id])
+  );
+  const listById = new Map(lists.map((list) => [list.id, list.id]));
+  const listByName = new Map(lists.map((list) => [normalizeName(list.name), list.id]));
+  const fallbackListId = lists.find((list) => list.isSystem)?.id ?? lists[0]?.id;
+  const database = getDatabase();
+  const idCheckStmt = database.prepare('SELECT 1 FROM places WHERE id = ?');
+
   const records: ImportRecordResult[] = parsed.records.slice(0, 10_000).map((raw, index) => {
+    const rawCat = typeof raw.category === 'string' ? raw.category : '';
+    const resolvedCategoryId =
+      categoryById.get(rawCat) ?? categoryByName.get(normalizeName(rawCat)) ?? OTHER_CATEGORY_ID;
+    const rawList = typeof raw.list === 'string' ? raw.list : '';
+    const resolvedListId =
+      listById.get(rawList) ??
+      listByName.get(normalizeName(rawList)) ??
+      listByName.get(normalizeName(legacyStatusListName(raw.status))) ??
+      fallbackListId;
     const candidate = {
       id: raw.id,
       name: raw.name,
@@ -139,8 +136,8 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
       longitude: raw.longitude,
       address: raw.address ?? null,
       description: raw.description ?? null,
-      categoryId: categoryId(raw.category, categories),
-      listId: listId(raw.list, raw.status, lists),
+      categoryId: resolvedCategoryId,
+      listId: resolvedListId,
       isFavorite: booleanValue(raw.favorite),
       isArchived: booleanValue(raw.archived),
       rating: raw.rating === '' || raw.rating === undefined ? null : raw.rating,
@@ -163,11 +160,10 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
     const duplicate = findDuplicatePlace(
       normalizeName(validation.data.name),
       validation.data.latitude,
-      validation.data.longitude
+      validation.data.longitude,
+      database
     );
-    const idCollision =
-      validation.data.id &&
-      Boolean(getDatabase().prepare('SELECT 1 FROM places WHERE id = ?').get(validation.data.id));
+    const idCollision = validation.data.id && Boolean(idCheckStmt.get(validation.data.id));
     return {
       index,
       sourceLabel: raw.sourceLabel,
@@ -190,13 +186,21 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
       place: validation.data as PlaceInput
     };
   });
+  let valid = 0;
+  let invalid = 0;
+  let duplicates = 0;
+  for (const record of records) {
+    if (record.valid) valid++;
+    else invalid++;
+    if (record.duplicateOf) duplicates++;
+  }
   return {
     token,
     format: parsed.format,
     total: records.length,
-    valid: records.filter((record) => record.valid).length,
-    invalid: records.filter((record) => !record.valid).length,
-    duplicates: records.filter((record) => record.duplicateOf).length,
+    valid,
+    invalid,
+    duplicates,
     records,
     expiresAt: new Date(Date.now() + 86_400_000).toISOString()
   };
@@ -229,7 +233,6 @@ export async function stageImport(file: File): Promise<ImportPreview> {
 }
 
 export async function readStagedImport(token: string): Promise<{
-  parsed: ParsedImport;
   preview: ImportPreview;
   directory: string;
 }> {
@@ -239,9 +242,5 @@ export async function readStagedImport(token: string): Promise<{
     await readFile(join(directory, 'preview.json'), 'utf8')
   ) as ImportPreview;
   if (new Date(preview.expiresAt).getTime() < Date.now()) throw new Error('Import preview expired');
-  const parsed = parseImportSource(
-    preview.format,
-    await readFile(join(directory, `source.${preview.format}`), 'utf8')
-  );
-  return { parsed, preview, directory };
+  return { preview, directory };
 }

@@ -141,7 +141,9 @@ export function resolveCategoryIcon(name: string): string | undefined {
 // Old names stay searchable, so typing "bike" still finds person-cycling.
 const legacyNamesByIcon = new Map<string, string[]>();
 for (const [legacy, current] of Object.entries(legacyCategoryIcons)) {
-  legacyNamesByIcon.set(current, [...(legacyNamesByIcon.get(current) ?? []), legacy]);
+  const existing = legacyNamesByIcon.get(current);
+  if (existing) existing.push(legacy);
+  else legacyNamesByIcon.set(current, [legacy]);
 }
 
 const iconAliases: Record<string, string> = {
@@ -246,30 +248,45 @@ function escapeAttribute(value: string): string {
     .replaceAll('>', '&gt;');
 }
 
+const safeSvgElements = new Set([
+  'path',
+  'circle',
+  'line',
+  'polyline',
+  'polygon',
+  'rect',
+  'ellipse'
+]);
+const svgCache = new Map<string, string>();
+const svgBodyCache = new Map<string, string>();
+
 export function isValidCategoryIcon(name: string): boolean {
   return resolveCategoryIcon(name) !== undefined;
 }
 
-export function categoryIconSvg(name: string): string {
-  const nodes = icons[resolveCategoryIcon(name) ?? 'pin'];
+export function categoryIconBody(name: string): string {
+  const resolved = resolveCategoryIcon(name) ?? 'pin';
+  const cached = svgBodyCache.get(resolved);
+  if (cached !== undefined) return cached;
+  const nodes = icons[resolved];
   const body = nodes
     .map(([element, attributes]) => {
-      const safeElement = [
-        'path',
-        'circle',
-        'line',
-        'polyline',
-        'polygon',
-        'rect',
-        'ellipse'
-      ].includes(element)
-        ? element
-        : 'path';
+      const safeElement = safeSvgElements.has(element) ? element : 'path';
       const attrs = Object.entries(attributes)
         .map(([key, value]) => `${key}="${escapeAttribute(String(value))}"`)
         .join(' ');
       return `<${safeElement} ${attrs}></${safeElement}>`;
     })
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  svgBodyCache.set(resolved, body);
+  return body;
+}
+
+export function categoryIconSvg(name: string): string {
+  const resolved = resolveCategoryIcon(name) ?? 'pin';
+  const cached = svgCache.get(resolved);
+  if (cached !== undefined) return cached;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${categoryIconBody(resolved)}</svg>`;
+  svgCache.set(resolved, svg);
+  return svg;
 }

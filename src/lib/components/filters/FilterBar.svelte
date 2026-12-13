@@ -40,7 +40,7 @@
   }
 </script>
 
-<div class="filters">
+<div class="filters" data-sveltekit-preload-data="off">
   <form method="GET" class="search" data-sveltekit-reset="false">
     <Search size={19} />
     {#if filters.sort !== 'rating_desc'}<input
@@ -144,7 +144,7 @@
               style:--category={category.color}
               data-sveltekit-reset="false"
             >
-              <span class="glyph"><CategoryIcon {category} /></span>{category.name}
+              <span class="glyph"><CategoryIcon {category} sprite /></span>{category.name}
             </a>
           {/each}
         </div>

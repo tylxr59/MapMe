@@ -3,7 +3,12 @@ import packageJson from '../../../../../../../package.json';
 import { privateConfig } from '#lib/server/config/private.js';
 import { getAppConfig } from '#lib/server/config/app.js';
 import { storagePaths } from '#lib/server/storage/paths.js';
-import { originOnlyReferer, parseTileCoordinates, TileCache } from '#lib/server/tiles/cache.js';
+import {
+  etagMatches,
+  originOnlyReferer,
+  parseTileCoordinates,
+  TileCache
+} from '#lib/server/tiles/cache.js';
 
 const tileCache = new TileCache({
   directory: storagePaths.tileCache,
@@ -12,26 +17,20 @@ const tileCache = new TileCache({
   userAgent: `MapMe/${packageJson.version} (+https://github.com/tylxr59/MapMe)`
 });
 
-function etagMatches(header: string | null, etag: string | null): boolean {
-  if (!header || !etag) return false;
-  return header
-    .split(',')
-    .map((value) => value.trim())
-    .some((value) => value === '*' || value === etag);
-}
-
 export const GET: RequestHandler = async ({ params, request }) => {
   if (!privateConfig.tileProxyEnabled) throw error(404, 'Tile proxy is disabled');
   const coordinates = parseTileCoordinates(params, privateConfig.tileMaxZoom);
   if (!coordinates) throw error(400, 'Invalid tile coordinates');
 
   try {
+    const ifNoneMatch = request.headers.get('if-none-match');
     const tile = await tileCache.get(
       coordinates,
       originOnlyReferer(
         request.headers.get('referer'),
         getAppConfig()?.origin ?? privateConfig.origin
-      )
+      ),
+      { ifNoneMatch }
     );
     const headers = new Headers({
       'cache-control':
@@ -44,10 +43,10 @@ export const GET: RequestHandler = async ({ params, request }) => {
     });
     if (tile.etag) headers.set('etag', tile.etag);
     if (tile.lastModified) headers.set('last-modified', tile.lastModified);
-    if (etagMatches(request.headers.get('if-none-match'), tile.etag)) {
+    if (tile.notModified || etagMatches(ifNoneMatch, tile.etag)) {
       return new Response(null, { status: 304, headers });
     }
-    return new Response(Uint8Array.from(tile.bytes).buffer, { headers });
+    return new Response(tile.bytes as unknown as BodyInit, { headers });
   } catch {
     return Response.json(
       { error: 'The tile provider is temporarily unavailable' },

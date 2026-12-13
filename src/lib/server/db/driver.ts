@@ -5,6 +5,11 @@ import { privateConfig } from '#lib/server/config/private.js';
 import { migrateDatabase } from './migrate';
 
 let database: DatabaseSync | null = null;
+const closeHooks: Array<() => void> = [];
+
+export function registerDatabaseCloseHook(hook: () => void): void {
+  closeHooks.push(hook);
+}
 
 export function getDatabase(): DatabaseSync {
   if (database) return database;
@@ -18,6 +23,8 @@ export function getDatabase(): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
+  db.exec('PRAGMA temp_store = MEMORY');
+  db.exec('PRAGMA cache_size = -16000');
   db.exec('PRAGMA busy_timeout = 5000');
   (db as DatabaseSync & { enableDefensive?: (active: boolean) => void }).enableDefensive?.(true);
 
@@ -42,6 +49,7 @@ export function closeDatabase(): void {
   } finally {
     database.close();
     database = null;
+    for (const hook of closeHooks) hook();
   }
 }
 

@@ -30,7 +30,8 @@ export function migrateDatabase(db: DatabaseSync): void {
     ) STRICT
   `);
 
-  const files = readdirSync(migrationsDirectory())
+  const directory = migrationsDirectory();
+  const files = readdirSync(directory)
     .filter((name) => /^\d{3}_[a-z0-9_]+\.sql$/.test(name))
     .sort();
   if (files.length === 0) throw new Error('No database migrations found');
@@ -40,10 +41,11 @@ export function migrateDatabase(db: DatabaseSync): void {
     .all() as unknown as AppliedMigration[];
   const appliedByVersion = new Map(applied.map((migration) => [migration.version, migration]));
 
+  let appliedAny = false;
   for (const [index, file] of files.entries()) {
     const version = Number(file.slice(0, 3));
     if (version !== index + 1) throw new Error(`Migration sequence has a gap at ${file}`);
-    const sql = readFileSync(resolve(migrationsDirectory(), file), 'utf8');
+    const sql = readFileSync(resolve(directory, file), 'utf8');
     const checksum = createHash('sha256').update(sql).digest('hex');
     const previous = appliedByVersion.get(version);
     if (previous) {
@@ -60,14 +62,19 @@ export function migrateDatabase(db: DatabaseSync): void {
         'INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)'
       ).run(version, file, checksum, new Date().toISOString());
       db.exec('COMMIT');
+      appliedAny = true;
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK');
       throw new Error(`Migration ${file} failed`, { cause: error });
     }
   }
 
-  const foreignKeyProblems = db.prepare('PRAGMA foreign_key_check').all();
-  if (foreignKeyProblems.length > 0) {
-    throw new Error(`Database foreign key check failed (${foreignKeyProblems.length} problem(s))`);
+  if (appliedAny) {
+    const foreignKeyProblems = db.prepare('PRAGMA foreign_key_check').all();
+    if (foreignKeyProblems.length > 0) {
+      throw new Error(
+        `Database foreign key check failed (${foreignKeyProblems.length} problem(s))`
+      );
+    }
   }
 }

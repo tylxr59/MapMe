@@ -32,6 +32,7 @@ export default tseslint.config(
     files: [
       'src/lib/components/categories/CategoryIconPicker.svelte',
       'src/lib/components/categories/CategoryIcon.svelte',
+      'src/lib/components/categories/CategoryIconSprite.svelte',
       'src/routes/manage/categories/+page.svelte'
     ],
     rules: {

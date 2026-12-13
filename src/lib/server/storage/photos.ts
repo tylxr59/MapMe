@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { fileTypeFromFile } from 'file-type';
 import sharp from 'sharp';
 import type { AttachmentDTO } from '#lib/types/index.js';
@@ -18,24 +19,17 @@ const acceptedTypes = new Map([
   ['image/webp', 'webp']
 ]);
 
-export async function processPhoto(placeId: string, staged: StagedUpload): Promise<AttachmentDTO> {
-  return mutationLock.runExclusive(() => processPhotoUnlocked(placeId, staged));
+async function sha256File(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(path), hash);
+  return hash.digest('hex');
 }
 
-async function processPhotoUnlocked(placeId: string, staged: StagedUpload): Promise<AttachmentDTO> {
-  const database = getDatabase();
-  if (!database.prepare('SELECT 1 FROM places WHERE id = ?').get(placeId))
-    throw new Error('Place not found');
-  const count = database
-    .prepare('SELECT count(*) AS count FROM attachments WHERE place_id = ?')
-    .get(placeId) as { count: number };
-  if (count.count >= privateConfig.uploadMaxFilesPerPlace) {
-    throw new Error(`A place may have at most ${privateConfig.uploadMaxFilesPerPlace} photos`);
-  }
-
+export async function processPhoto(placeId: string, staged: StagedUpload): Promise<AttachmentDTO> {
   let originalPath: string | null = null;
   let thumbnailPath: string | null = null;
   try {
+    // Perform expensive file inspection, hashing, and Sharp resizing outside mutationLock.
     const detected = await fileTypeFromFile(staged.path);
     const extension = detected ? acceptedTypes.get(detected.mime) : undefined;
     if (!detected || !extension) throw new Error('Only JPEG, PNG, and WebP photos are accepted');
@@ -62,46 +56,59 @@ async function processPhotoUnlocked(placeId: string, staged: StagedUpload): Prom
     const thumbnailStorageName = `${randomUUID()}.webp`;
     originalPath = safeStoragePath(storagePaths.originals, storageName);
     thumbnailPath = safeStoragePath(storagePaths.thumbnails, thumbnailStorageName);
-    await sharp(staged.path, { limitInputPixels: 40_000_000 })
-      .rotate()
-      .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82, effort: 4 })
-      .toFile(thumbnailPath);
-    await rename(staged.path, originalPath);
-    const sha256 = createHash('sha256')
-      .update(await readFile(originalPath))
-      .digest('hex');
-    const now = new Date().toISOString();
-    const row = transaction((db) => {
-      const order = db
-        .prepare(
-          'SELECT coalesce(max(sort_order), -1) + 1 AS next_order FROM attachments WHERE place_id = ?'
-        )
-        .get(placeId) as { next_order: number };
-      db.prepare(
-        `INSERT INTO attachments (
-           id, place_id, storage_name, thumbnail_storage_name, original_name, media_type,
-           size_bytes, width, height, sha256, sort_order, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        id,
-        placeId,
-        storageName,
-        thumbnailStorageName,
-        staged.originalName,
-        detected.mime,
-        staged.bytes,
-        metadata.width,
-        metadata.height,
-        sha256,
-        order.next_order,
-        now
-      );
-      return db
-        .prepare('SELECT * FROM attachments WHERE id = ?')
-        .get(id) as unknown as AttachmentRow;
+    const [sha256] = await Promise.all([
+      staged.sha256 ? Promise.resolve(staged.sha256) : sha256File(staged.path),
+      sharp(staged.path, { limitInputPixels: 40_000_000, sequentialRead: true })
+        .rotate()
+        .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82, effort: 4 })
+        .toFile(thumbnailPath)
+    ]);
+
+    return await mutationLock.runExclusive(async () => {
+      const database = getDatabase();
+      if (!database.prepare('SELECT 1 FROM places WHERE id = ?').get(placeId)) {
+        throw new Error('Place not found');
+      }
+      const count = database
+        .prepare('SELECT count(*) AS count FROM attachments WHERE place_id = ?')
+        .get(placeId) as { count: number };
+      if (count.count >= privateConfig.uploadMaxFilesPerPlace) {
+        throw new Error(`A place may have at most ${privateConfig.uploadMaxFilesPerPlace} photos`);
+      }
+      await rename(staged.path, originalPath!);
+      const now = new Date().toISOString();
+      const row = transaction((db) => {
+        const order = db
+          .prepare(
+            'SELECT coalesce(max(sort_order), -1) + 1 AS next_order FROM attachments WHERE place_id = ?'
+          )
+          .get(placeId) as { next_order: number };
+        db.prepare(
+          `INSERT INTO attachments (
+             id, place_id, storage_name, thumbnail_storage_name, original_name, media_type,
+             size_bytes, width, height, sha256, sort_order, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          id,
+          placeId,
+          storageName,
+          thumbnailStorageName,
+          staged.originalName,
+          detected.mime,
+          staged.bytes,
+          metadata.width!,
+          metadata.height!,
+          sha256,
+          order.next_order,
+          now
+        );
+        return db
+          .prepare('SELECT * FROM attachments WHERE id = ?')
+          .get(id) as unknown as AttachmentRow;
+      });
+      return mapAttachment(row);
     });
-    return mapAttachment(row);
   } catch (error) {
     if (originalPath) await rm(originalPath, { force: true }).catch(() => undefined);
     if (thumbnailPath) await rm(thumbnailPath, { force: true }).catch(() => undefined);
