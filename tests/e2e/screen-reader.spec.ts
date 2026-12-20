@@ -36,6 +36,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/');
     await expect(page.locator('img.leaflet-tile').first()).toBeVisible();
     await expectAccessible(page, 'home');
+    // Axe cannot always measure text over map tiles, so check the credit links directly.
+    const creditLink = page.locator('.leaflet-control-attribution a').first();
+    await expect(creditLink).toHaveCSS('text-decoration-line', 'underline');
 
     await page.goto('/?archived=true');
     await expect(page.locator('.place-row')).toHaveCount(1);

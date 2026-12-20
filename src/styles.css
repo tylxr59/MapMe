@@ -306,8 +306,10 @@ h3 {
   color: var(--ink-muted) !important;
   font-size: 0.65rem;
 }
-.leaflet-control-attribution a {
+/* Outranks Leaflet, which removes the underline and leaves only color to mark links. */
+.leaflet-container .leaflet-control-attribution a {
   color: var(--text-secondary) !important;
+  text-decoration: underline;
 }
 .leaflet-tooltip.mapme-tooltip {
   padding: 0.3rem 0.6rem;
