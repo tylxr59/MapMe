@@ -24,7 +24,11 @@
     PlaceListDTO,
     SafeClientConfig
   } from '#lib/types/index.js';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
+  import { isVisible } from '#lib/focus.js';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t, number } = useI18n();
 
   type PlaceDetailsComponentType = Component<{
     place: PlaceDetail;
@@ -89,6 +93,11 @@
   let mapCenter = $state({ latitude: 39.5, longitude: -98.35 });
   let locationNoticeTimer: ReturnType<typeof setTimeout> | undefined;
   let detailRequest: AbortController | null = null;
+  let mapPane: HTMLElement;
+  let collapseButton: HTMLButtonElement;
+  let addButton = $state<HTMLButtonElement | null>(null);
+  // What had focus before a panel opened, so closing the panel can give it back.
+  let panelOpener: HTMLElement | 'add' | null = null;
   let panelOpen = $derived(
     (editorOpen && Boolean(draft)) || Boolean(selectedPlace) || loadingDetail
   );
@@ -96,13 +105,14 @@
   const visibleCount = $derived(data.places.length);
   const hiddenMapPlaceId = $derived(editorOpen && editing ? selectedId : null);
 
-  const fallbackCategory: Pick<CategoryDTO, 'id' | 'name' | 'color' | 'iconName' | 'iconSvg'> = {
-    id: '',
-    name: 'Other',
-    color: '#5B6472',
-    iconName: 'pin',
-    iconSvg: ''
-  };
+  const fallbackCategory: Pick<CategoryDTO, 'id' | 'name' | 'color' | 'iconName' | 'iconSvg'> =
+    $derived({
+      id: '',
+      name: t('defaults.other'),
+      color: '#5B6472',
+      iconName: 'pin',
+      iconSvg: ''
+    });
 
   const mapPlaces = $derived(
     data.places.map((place): MapPlace => ({
@@ -116,7 +126,39 @@
     }))
   );
 
+  function rememberPanelOpener() {
+    const active = document.activeElement;
+    if (active === addButton) panelOpener = 'add';
+    else if (active instanceof HTMLElement && !active.closest('.panel')) panelOpener = active;
+  }
+
+  async function returnFocusToOpener() {
+    const opener = panelOpener;
+    panelOpener = null;
+    await tick();
+    const target = opener === 'add' ? addButton : opener;
+    (target !== document.body && isVisible(target) ? target : mapPane).focus({
+      preventScroll: true
+    });
+  }
+
+  function closeDetails() {
+    detailRequest?.abort();
+    selectedPlace = null;
+    selectedId = null;
+    void returnFocusToOpener();
+  }
+
+  function closeEditor() {
+    const editedPlace = editing;
+    editorOpen = false;
+    draft = null;
+    // Cancelling an edit shows the details panel again, which takes focus itself.
+    if (!editedPlace) void returnFocusToOpener();
+  }
+
   async function selectPlace(id: string) {
+    rememberPanelOpener();
     detailRequest?.abort();
     const controller = new AbortController();
     detailRequest = controller;
@@ -135,12 +177,13 @@
         loadPlaceDetails()
       ]);
       const result = await response.json();
-      if (response.ok && detailRequest === controller && selectedId === id) {
-        selectedPlace = result.place;
+      if (detailRequest === controller && selectedId === id) {
+        if (response.ok) selectedPlace = result.place;
+        else showLocationNotice(result.error ?? t('home.loadFailed'));
       }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        showLocationNotice('Could not load that place.');
+        showLocationNotice(t('home.loadFailed'));
       }
     } finally {
       if (detailRequest === controller) {
@@ -151,6 +194,7 @@
   }
 
   function startAdd(coordinates?: { latitude: number; longitude: number }) {
+    rememberPanelOpener();
     void loadPlaceEditor();
     draft = coordinates ?? mapCenter;
     selectedId = null;
@@ -164,14 +208,14 @@
     clearTimeout(locationNoticeTimer);
     locationNoticeTimer = setTimeout(() => {
       locationNotice = '';
-    }, 5_000);
+    }, 8_000);
   }
 
   function startAddAtCurrentLocation() {
     if (locating) return;
     if (!navigator.geolocation) {
       startAdd();
-      showLocationNotice('Location is unavailable. Starting from the current map center.');
+      showLocationNotice(t('home.locationUnavailable'));
       return;
     }
 
@@ -184,7 +228,7 @@
       () => {
         locating = false;
         startAdd();
-        showLocationNotice('Could not access your location. Starting from the current map center.');
+        showLocationNotice(t('home.locationDenied'));
       },
       {
         enableHighAccuracy: true,
@@ -199,12 +243,32 @@
     else startAdd(coordinates);
   }
 
+  // The button that was pressed disappears with its side of the toggle, so move focus to
+  // the matching button on the other side.
+  async function focusSidebarToggle(open: boolean) {
+    await tick();
+    if (open) {
+      collapseButton.focus();
+      return;
+    }
+    [...document.querySelectorAll<HTMLElement>('.floating-header button')].find(isVisible)?.focus();
+  }
+
   function toggleSidebar() {
     if (window.matchMedia('(max-width: 760px)').matches) {
       mobileSidebarOpen = !mobileSidebarOpen;
+      void focusSidebarToggle(mobileSidebarOpen);
       return;
     }
     sidebarCollapsed = !sidebarCollapsed;
+    void focusSidebarToggle(!sidebarCollapsed);
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (mobileSidebarOpen) toggleSidebar();
+    // The editor is left open, because closing it would discard unsaved changes.
+    else if (selectedPlace && !editorOpen) closeDetails();
   }
 
   async function saved(placeId: string) {
@@ -217,7 +281,9 @@
   async function deleted() {
     selectedId = null;
     selectedPlace = null;
+    panelOpener = null;
     await refreshAll();
+    await returnFocusToOpener();
   }
 
   async function changed() {
@@ -232,30 +298,34 @@
   });
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <svelte:head>
-  <title>MapMe · Your saved places</title>
-  <meta name="description" content="Save, organize, and remember interesting places." />
+  <title>MapMe · {t('home.title')}</title>
+  <meta name="description" content={t('home.description')} />
 </svelte:head>
 
 <div class="app-shell">
+  <a class="skip-link" href="#map">{t('home.skipToMap')}</a>
   <CategoryIconSprite categories={data.categories} />
-  <main class:collapsed={sidebarCollapsed} class:drawer-open={mobileSidebarOpen}>
-    <aside class="sidebar" aria-label="Places sidebar">
+  <div class="layout" class:collapsed={sidebarCollapsed} class:drawer-open={mobileSidebarOpen}>
+    <aside class="sidebar" aria-label={t('home.sidebar')}>
       <header class="sidebar-header">
         <a class="brand" href="/" data-sveltekit-preload-data="off">
           <BrandMark size={34} />
           <span class="wordmark">MapMe</span>
         </a>
         <button
+          bind:this={collapseButton}
           class="icon-button"
           type="button"
           onclick={toggleSidebar}
-          aria-label="Collapse sidebar"
-          title="Collapse sidebar"
+          aria-label={t('home.collapseSidebar')}
+          title={t('home.collapseSidebar')}
           aria-expanded="true"
           aria-controls="places-sidebar-content"
         >
-          <PanelLeftClose size={19} />
+          <PanelLeftClose class="mirror-rtl" size={19} />
         </button>
       </header>
       <div class="sidebar-content" id="places-sidebar-content">
@@ -277,16 +347,16 @@
       <footer class="sidebar-footer">
         <a class="settings" href="/manage/general">
           <Settings size={17} />
-          <span>Settings</span>
+          <span>{t('common.settings')}</span>
         </a>
         {#if data.config.authMode === 'password'}
           <form method="POST" action="/logout">
-            <button type="submit" aria-label="Sign out" title="Sign out">
-              <LogOut size={17} /><span>Sign out</span>
+            <button type="submit" aria-label={t('home.signOut')} title={t('home.signOut')}>
+              <LogOut class="mirror-rtl" size={17} /><span>{t('home.signOut')}</span>
             </button>
           </form>
         {:else}
-          <span class="version">v{data.config.appVersion}</span>
+          <span class="version" dir="ltr">v{data.config.appVersion}</span>
         {/if}
         <ThemeToggle />
       </footer>
@@ -298,18 +368,19 @@
           class="icon-button"
           type="button"
           onclick={toggleSidebar}
-          aria-label="Open sidebar"
-          title="Open sidebar"
+          aria-label={t('home.openSidebar')}
+          title={t('home.openSidebar')}
           aria-expanded="false"
           aria-controls="places-sidebar-content"
         >
-          <PanelLeftOpen size={19} />
+          <PanelLeftOpen class="mirror-rtl" size={19} />
         </button>
         <a class="brand" href="/">
           <BrandMark size={28} />
           <span class="wordmark">MapMe</span>
         </a>
-        <span class="launcher-count">{visibleCount}</span>
+        <span class="launcher-count" aria-hidden="true">{number(visibleCount)}</span>
+        <span class="sr-only">{t('common.places', { count: visibleCount })}</span>
       </header>
     {/if}
 
@@ -319,11 +390,11 @@
           class="icon-button"
           type="button"
           onclick={toggleSidebar}
-          aria-label="Open sidebar"
+          aria-label={t('home.openSidebar')}
           aria-expanded="false"
           aria-controls="places-sidebar-content"
         >
-          <PanelLeftOpen size={19} />
+          <PanelLeftOpen class="mirror-rtl" size={19} />
         </button>
         <a class="brand" href="/">
           <BrandMark size={28} />
@@ -336,28 +407,44 @@
       <button
         class="sidebar-backdrop"
         type="button"
-        onclick={() => (mobileSidebarOpen = false)}
-        aria-label="Close sidebar"
+        onclick={toggleSidebar}
+        tabindex="-1"
+        aria-label={t('home.closeSidebar')}
       ></button>
     {/if}
 
-    <section class="map-pane" class:panel-open={panelOpen} inert={mobileSidebarOpen}>
-      <PlaceMap
-        places={mapPlaces}
-        {selectedId}
-        hiddenId={hiddenMapPlaceId}
-        {draft}
-        tileUrl={data.config.tileUrl}
-        tileAttribution={data.config.tileAttribution}
-        tileMaxZoom={data.config.tileMaxZoom}
-        tileProxyEnabled={data.config.tileProxyEnabled}
-        onselect={selectPlace}
-        onmapclick={mapClicked}
-        onnotice={showLocationNotice}
-        onviewportchange={(coordinates) => (mapCenter = coordinates)}
-      />
+    <main
+      bind:this={mapPane}
+      class="map-pane"
+      class:panel-open={panelOpen}
+      id="map"
+      tabindex="-1"
+      inert={mobileSidebarOpen}
+    >
+      <h1 class="sr-only">{t('home.title')}</h1>
+      <!-- Before the map, so keyboard users reach these without tabbing past every marker. -->
+      {#if !panelOpen}
+        <button
+          bind:this={addButton}
+          class="add"
+          type="button"
+          onclick={startAddAtCurrentLocation}
+          aria-disabled={locating}
+          aria-busy={locating}
+        >
+          {#if locating}
+            <LoaderCircle class="spin" size={19} /> <span>{t('home.locating')}</span>
+          {:else}
+            <Plus size={20} strokeWidth={2.5} /> <span>{t('home.addPlace')}</span>
+          {/if}
+        </button>
+      {/if}
       {#if !panelOpen && !sidebarCollapsed && quickCategories.length}
-        <nav class="quick-filters" aria-label="Map categories" data-sveltekit-preload-data="off">
+        <nav
+          class="quick-filters"
+          aria-label={t('home.mapCategories')}
+          data-sveltekit-preload-data="off"
+        >
           {#each quickCategories.slice(0, 4) as category (category.id)}
             <a
               href={categoryUrl(data.filters, category.id)}
@@ -374,17 +461,19 @@
           <button
             class:active={filtersOpen || data.filters.categoryIds.length > 0}
             type="button"
-            aria-label="More filters"
+            aria-label={t('home.moreFilters')}
             aria-expanded={filtersOpen}
             aria-controls="advanced-filters"
             onclick={() => {
               if (window.matchMedia('(max-width: 760px)').matches) {
-                mobileSidebarOpen = true;
                 filtersOpen = true;
+                mobileSidebarOpen = true;
+                void focusSidebarToggle(true);
               } else filtersOpen = !filtersOpen;
             }}
           >
-            <Ellipsis size={18} /> More
+            <Ellipsis size={18} />
+            {t('home.more')}
           </button>
         </nav>
       {/if}
@@ -392,31 +481,30 @@
         <div class="map-hint" class:drafting={editorOpen}>
           <MousePointerClick size={14} />
           {#if editorOpen}
-            Click the map or drag the pin to move it
+            {t('home.hintMove')}
           {:else}
-            Click the map to add a place
+            {t('home.hintAdd')}
           {/if}
         </div>
       {/if}
-      {#if !panelOpen}
-        <button
-          class="add"
-          type="button"
-          onclick={startAddAtCurrentLocation}
-          disabled={locating}
-          aria-busy={locating}
-        >
-          {#if locating}
-            <LoaderCircle class="spin" size={19} /> <span>Locating…</span>
-          {:else}
-            <Plus size={20} strokeWidth={2.5} /> <span>Add place</span>
-          {/if}
-        </button>
-      {/if}
-    </section>
+      <PlaceMap
+        places={mapPlaces}
+        {selectedId}
+        hiddenId={hiddenMapPlaceId}
+        {draft}
+        tileUrl={data.config.tileUrl}
+        tileAttribution={data.config.tileAttribution}
+        tileMaxZoom={data.config.tileMaxZoom}
+        tileProxyEnabled={data.config.tileProxyEnabled}
+        onselect={selectPlace}
+        onmapclick={mapClicked}
+        onnotice={showLocationNotice}
+        onviewportchange={(coordinates) => (mapCenter = coordinates)}
+      />
+    </main>
     {#if editorOpen && draft}
       {#if PlaceEditorComponent}
-        <aside class="panel">
+        <aside class="panel" aria-label={t(editing ? 'editor.edit' : 'editor.add')}>
           <PlaceEditorComponent
             place={editing ? selectedPlace : null}
             coordinates={draft}
@@ -424,21 +512,20 @@
             lists={data.lists}
             config={data.config}
             oncoordinates={(value) => (draft = value)}
-            onclose={() => ((editorOpen = false), (draft = null))}
+            onclose={closeEditor}
             onsaved={saved}
           />
         </aside>
       {:else}
-        <aside class="panel loading" aria-busy="true">
+        <aside class="panel loading" aria-label={t('home.loadingEditor')} aria-busy="true">
           <div class="skeleton">
             <span class="sk sk-title"></span>
             <span class="sk sk-card"></span>
           </div>
-          <span class="sr-only">Loading editor…</span>
         </aside>
       {/if}
     {:else if selectedPlace && PlaceDetailsComponent}
-      <aside class="panel">
+      <aside class="panel" aria-label={t('home.placeDetails')}>
         {#key selectedPlace.id}
           <PlaceDetailsComponent
             place={selectedPlace}
@@ -448,14 +535,14 @@
               editorOpen = true;
               draft = { latitude: selectedPlace!.latitude, longitude: selectedPlace!.longitude };
             }}
-            onclose={() => ((selectedPlace = null), (selectedId = null))}
+            onclose={closeDetails}
             ondeleted={deleted}
             onchanged={changed}
           />
         {/key}
       </aside>
     {:else if loadingDetail}
-      <aside class="panel loading" aria-busy="true">
+      <aside class="panel loading" aria-label={t('home.placeDetails')} aria-busy="true">
         <div class="skeleton">
           <span class="sk sk-hero"></span>
           <span class="sk sk-title"></span>
@@ -463,14 +550,23 @@
           <span class="sk sk-actions"></span>
           <span class="sk sk-card"></span>
         </div>
-        <span class="sr-only">Loading place…</span>
       </aside>
     {/if}
-  </main>
+  </div>
 
-  <div class="toasts" aria-live="polite">
+  <p class="sr-only" role="status">
+    {#if loadingDetail && !selectedPlace}
+      {t('home.loadingPlace')}
+    {:else if editorOpen && !PlaceEditorComponent}
+      {t('home.loadingEditor')}
+    {/if}
+  </p>
+  <div class="toasts">
     {#if form?.message}<div class="toast error" role="alert">{form.message}</div>{/if}
-    {#if locationNotice}<div class="toast" role="status">{locationNotice}</div>{/if}
+    <!-- The region has to exist before its text does, or screen readers can miss it. -->
+    <div role="status">
+      {#if locationNotice}<div class="toast">{locationNotice}</div>{/if}
+    </div>
   </div>
 </div>
 
@@ -480,7 +576,7 @@
     overflow: hidden;
     background: var(--paper);
   }
-  main {
+  .layout {
     --sidebar-width: clamp(338px, 28vw, 384px);
     --panel-width: min(440px, 42vw);
     position: relative;
@@ -490,7 +586,7 @@
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     transition: grid-template-columns 280ms var(--ease-out);
   }
-  main.collapsed {
+  .layout.collapsed {
     grid-template-columns: 0 minmax(0, 1fr);
   }
 
@@ -505,7 +601,8 @@
   .sidebar-header {
     min-height: 4.9rem;
     justify-content: space-between;
-    padding: 1rem 0.8rem 1rem 1.25rem;
+    padding-block: 1rem;
+    padding-inline: 1.25rem 0.8rem;
   }
   .icon-button {
     width: 2.4rem;
@@ -546,17 +643,21 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--line);
+    border-inline-end: 1px solid var(--line);
     background: var(--cream);
-    box-shadow: 2px 0 14px var(--shadow-soft);
+    box-shadow: calc(2px * var(--direction)) 0 14px var(--shadow-soft);
     overflow: hidden;
+    /* Becomes visible at once when opening, so it can receive focus straight away. */
     transition:
       transform 280ms var(--ease-out),
-      visibility 280ms;
+      visibility 0s;
   }
-  main.collapsed .sidebar {
+  .layout.collapsed .sidebar {
+    transition:
+      transform 280ms var(--ease-out),
+      visibility 0s 280ms;
     visibility: hidden;
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% * var(--direction)));
   }
   .sidebar-content {
     min-height: 0;
@@ -623,10 +724,11 @@
     position: absolute;
     z-index: 800;
     top: 1rem;
-    left: 1rem;
+    inset-inline-start: 1rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    padding: 0.3rem 0.85rem 0.3rem 0.3rem;
+    padding-block: 0.3rem;
+    padding-inline: 0.3rem 0.85rem;
     background: color-mix(in srgb, var(--cream) 92%, transparent);
     backdrop-filter: blur(12px) saturate(1.4);
     box-shadow: var(--shadow-float);
@@ -661,16 +763,18 @@
     container-type: inline-size;
     min-width: 0;
     min-height: 0;
-    transition: margin-right 300ms var(--ease-out);
+    transition: margin-inline-end 300ms var(--ease-out);
+  }
+  .map-pane:focus {
+    outline: none;
   }
   .map-pane.panel-open {
-    margin-right: var(--panel-width);
+    margin-inline-end: var(--panel-width);
   }
   .quick-filters {
     position: absolute;
     top: 1.45rem;
-    left: 1.25rem;
-    right: 11.5rem;
+    inset-inline: 1.25rem 11.5rem;
     z-index: 500;
     display: flex;
     gap: 0.55rem;
@@ -733,7 +837,8 @@
     background: var(--header-translucent);
     backdrop-filter: blur(8px);
     color: var(--text-secondary);
-    padding: 0.55rem 0.9rem 0.5rem 0.75rem;
+    padding-block: 0.55rem 0.5rem;
+    padding-inline: 0.75rem 0.9rem;
     font-size: 0.76rem;
     font-weight: 500;
     white-space: nowrap;
@@ -748,7 +853,7 @@
   .add {
     position: absolute;
     z-index: 600;
-    right: 1.25rem;
+    inset-inline-end: 1.25rem;
     top: 1.25rem;
     min-height: 2.95rem;
     display: flex;
@@ -758,7 +863,8 @@
     border-radius: 999px;
     background: var(--brand);
     color: var(--accent-text);
-    padding: 0.8rem 1.35rem 0.8rem 1.1rem;
+    padding-block: 0.8rem;
+    padding-inline: 1.1rem 1.35rem;
     font-size: 0.95rem;
     font-weight: 650;
     letter-spacing: -0.005em;
@@ -779,7 +885,7 @@
   .add:active {
     transform: translateY(0) scale(0.98);
   }
-  .add:disabled {
+  .add[aria-disabled='true'] {
     cursor: wait;
     opacity: 0.85;
     transform: none;
@@ -789,13 +895,13 @@
   .panel {
     position: absolute;
     z-index: 900;
-    right: 0;
+    inset-inline-end: 0;
     top: 0;
     bottom: 0;
     width: var(--panel-width);
-    border-left: 1px solid var(--line);
+    border-inline-start: 1px solid var(--line);
     background: var(--cream);
-    box-shadow: -24px 0 48px -24px var(--shadow-panel);
+    box-shadow: calc(-24px * var(--direction)) 0 48px -24px var(--shadow-panel);
     animation: panel-in 300ms var(--ease-out);
   }
   .panel.loading {
@@ -864,13 +970,13 @@
   }
   .toast.error {
     background: var(--danger);
-    color: white;
+    color: var(--on-danger);
   }
 
   @keyframes panel-in {
     from {
       opacity: 0;
-      transform: translateX(24px);
+      transform: translateX(calc(24px * var(--direction)));
     }
   }
   @keyframes float-in {
@@ -892,7 +998,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    main,
+    .layout,
     .sidebar,
     .map-pane,
     .panel,
@@ -926,11 +1032,11 @@
     }
   }
   @media (min-width: 761px) and (max-width: 1080px) {
-    main:has(.panel) {
+    .layout:has(.panel) {
       grid-template-columns: 0 minmax(0, 1fr);
     }
-    main:has(.panel) .sidebar,
-    main:has(.panel) .desktop-launcher {
+    .layout:has(.panel) .sidebar,
+    .layout:has(.panel) .desktop-launcher {
       visibility: hidden;
     }
   }
@@ -947,26 +1053,34 @@
     }
   }
   @media (max-width: 760px) {
-    main {
+    .layout {
       display: block;
       --sheet-height: min(70dvh, 690px);
     }
     .sidebar {
       position: fixed;
       z-index: 1100;
-      inset: 0 auto 0 0;
+      inset-block: 0;
+      inset-inline: 0 auto;
       width: min(384px, calc(100vw - 2.5rem));
+      transition:
+        transform 280ms var(--ease-out),
+        visibility 0s 280ms;
       visibility: hidden;
-      transform: translateX(-100%);
-      border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
-      box-shadow: 24px 0 48px -12px var(--shadow-panel);
+      transform: translateX(calc(-100% * var(--direction)));
+      border-start-end-radius: var(--radius-xl);
+      border-end-end-radius: var(--radius-xl);
+      box-shadow: calc(24px * var(--direction)) 0 48px -12px var(--shadow-panel);
     }
-    main.collapsed .sidebar {
+    .layout.collapsed .sidebar {
       visibility: hidden;
-      transform: translateX(-100%);
+      transform: translateX(calc(-100% * var(--direction)));
     }
-    main.drawer-open .sidebar,
-    main.collapsed.drawer-open .sidebar {
+    .layout.drawer-open .sidebar,
+    .layout.collapsed.drawer-open .sidebar {
+      transition:
+        transform 280ms var(--ease-out),
+        visibility 0s;
       visibility: visible;
       transform: translateX(0);
     }
@@ -977,7 +1091,7 @@
       height: 2.95rem;
       display: flex;
       top: max(0.75rem, env(safe-area-inset-top));
-      left: 0.75rem;
+      inset-inline-start: 0.75rem;
     }
     .quick-filters {
       display: flex;
@@ -1002,7 +1116,7 @@
     }
     .map-pane.panel-open {
       bottom: calc(var(--sheet-height) - 1rem);
-      margin-right: 0;
+      margin-inline-end: 0;
     }
     .map-hint {
       display: none;
@@ -1024,7 +1138,7 @@
       animation-name: sheet-in;
     }
     .add {
-      right: 0.75rem;
+      inset-inline-end: 0.75rem;
       top: max(0.75rem, env(safe-area-inset-top));
       padding: 0.75rem 1rem;
     }

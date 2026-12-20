@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import type { MessageKey } from '#lib/i18n/translator.js';
+
+/** Options for a custom Zod check that the server can translate for the reader. */
+export function localizedIssue(message: string, i18n: MessageKey) {
+  return { message, params: { i18n } };
+}
 
 export function normalizeName(value: string): string {
   return value.normalize('NFKC').trim().toLowerCase();
@@ -31,15 +37,18 @@ export const httpUrlSchema = z
   .string()
   .trim()
   .max(2048)
-  .refine((value) => {
-    if (!value) return true;
-    try {
-      const url = new URL(value);
-      return url.protocol === 'http:' || url.protocol === 'https:';
-    } catch {
-      return false;
-    }
-  }, 'Must be a valid HTTP or HTTPS URL')
+  .refine(
+    (value) => {
+      if (!value) return true;
+      try {
+        const url = new URL(value);
+        return url.protocol === 'http:' || url.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    localizedIssue('Must be a valid HTTP or HTTPS URL', 'issue.url')
+  )
   .transform((value) => (value === '' ? null : value))
   .nullable()
   .optional();
@@ -59,8 +68,10 @@ function isCalendarDate(value: string): boolean {
 export const dateSchema = z
   .string()
   .trim()
-  .refine((value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value), 'Use YYYY-MM-DD')
-  .refine((value) => value === '' || isCalendarDate(value), 'Invalid date')
+  .refine(
+    (value) => value === '' || isCalendarDate(value),
+    localizedIssue('Use a real date as YYYY-MM-DD', 'issue.date')
+  )
   .transform((value) => (value === '' ? null : value))
   .nullable()
   .optional();

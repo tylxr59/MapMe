@@ -6,7 +6,10 @@
   import Scan from '@lucide/svelte/icons/scan';
   import heartSvg from 'lucide-static/icons/heart.svg?raw';
   import { onMount } from 'svelte';
+  import { useI18n } from '#lib/i18n/context.js';
   import type { MapPlace } from '#lib/types/index.js';
+
+  const { t, number } = useI18n();
 
   // Begin fetching the Leaflet chunk as soon as this module evaluates in the browser
   // rather than waiting for full page hydration + onMount().
@@ -86,7 +89,7 @@
   function centerOnCurrentLocation(silent = false) {
     if (!map || locating) return;
     if (!navigator.geolocation) {
-      if (!silent) onnotice('Your location is unavailable in this browser.');
+      if (!silent) onnotice(t('map.locationUnavailable'));
       return;
     }
 
@@ -99,7 +102,7 @@
         saveViewport();
       },
       () => {
-        if (!silent) onnotice('Could not access your location. Check your browser permissions.');
+        if (!silent) onnotice(t('map.locationDenied'));
         locating = false;
       },
       {
@@ -139,7 +142,8 @@
     const size = count < 10 ? 36 : count < 50 ? 42 : 50;
     const tier = count < 10 ? 'is-small' : count < 50 ? 'is-medium' : 'is-large';
     return leaflet!.divIcon({
-      html: `<div class="mapme-cluster ${tier}">${count}</div>`,
+      // Leaflet makes each cluster a button, so this text is also its accessible name.
+      html: `<div class="mapme-cluster ${tier}"><span aria-hidden="true">${number(count)}</span><span class="sr-only">${t('common.places', { count })}</span></div>`,
       className: 'marker-cluster',
       iconSize: [size, size]
     });
@@ -158,17 +162,29 @@
   function bindTooltipLazily(record: MarkerRecord) {
     if (record.tooltipBound) return;
     record.tooltipBound = true;
-    record.marker.bindTooltip(record.place.name, {
+    // Leaflet renders strings as HTML, so pass the name as text.
+    const content = document.createElement('span');
+    content.dir = 'auto';
+    content.textContent = record.place.name;
+    record.marker.bindTooltip(content, {
       direction: 'top',
       offset: [0, record.place.isFavorite ? -46 : -30],
       className: 'mapme-tooltip'
     });
   }
 
+  function isActivationKey(event: KeyboardEvent): boolean {
+    return event.key === 'Enter' || event.key === ' ';
+  }
+
+  function markerTitle(place: MapPlace): string {
+    return place.isFavorite ? t('map.favoriteMarker', { name: place.name }) : place.name;
+  }
+
   function updateMarkerVisual(record: MarkerRecord, isSelected: boolean) {
     record.marker.setIcon(createMarkerIcon(record.place, isSelected));
     record.marker.setZIndexOffset(isSelected ? 500 : 0);
-    const title = record.place.isFavorite ? `${record.place.name} · Favorite` : record.place.name;
+    const title = markerTitle(record.place);
     record.marker.options.title = title;
     const element = record.marker.getElement();
     if (element) element.title = title;
@@ -191,7 +207,7 @@
       if (!existing) {
         const marker = leaflet.marker([place.latitude, place.longitude], {
           icon: createMarkerIcon(place, isSelected),
-          title: place.isFavorite ? `${place.name} · Favorite` : place.name,
+          title: markerTitle(place),
           zIndexOffset: isSelected ? 500 : 0
         });
         const record: MarkerRecord = {
@@ -206,6 +222,12 @@
           marker.openTooltip();
         });
         marker.on('click', () => onselect(place.id));
+        // Leaflet makes markers focusable buttons but only wires up the pointer.
+        marker.on('keydown', (event) => {
+          if (!isActivationKey(event.originalEvent)) return;
+          event.originalEvent.preventDefault();
+          onselect(place.id);
+        });
         markersById.set(place.id, record);
         if (!shouldHide) toAdd.push(marker);
       } else if (existing.signature !== signature) {
@@ -294,6 +316,9 @@
       draftMarker = leaflet
         .marker([draft.latitude, draft.longitude], {
           draggable: true,
+          // Only dragging does anything here. The editor's coordinate fields are the
+          // keyboard alternative, so keep this out of the tab order.
+          keyboard: false,
           zIndexOffset: 1000,
           icon: leaflet.divIcon({
             html: '<div class="mapme-marker-wrap"><div class="mapme-marker mapme-draft-marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></div></div>',
@@ -355,7 +380,13 @@
           // Ignore an invalid local preference.
         }
       }
-      map = leaflet.map(container, { zoomControl: false });
+      const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      map = leaflet.map(container, {
+        zoomControl: false,
+        zoomAnimation: animate,
+        fadeAnimation: animate,
+        markerZoomAnimation: animate
+      });
       if (!saved && places.length) fitPlaces();
       else map.setView(center, zoom);
       let initialTileLoaded = false;
@@ -382,7 +413,13 @@
         if (initialTileState !== 'ready') initialTileState = 'slow';
       }, 8_000);
       tileLayer.addTo(map);
-      leaflet.control.zoom({ position: 'bottomright' }).addTo(map);
+      leaflet.control
+        .zoom({
+          position: 'bottomright',
+          zoomInTitle: t('map.zoomIn'),
+          zoomOutTitle: t('map.zoomOut')
+        })
+        .addTo(map);
       leaflet.control.scale({ position: 'bottomleft', imperial: false }).addTo(map);
       // Start visible tile requests before loading the marker clustering plugin.
       await import('leaflet.markercluster');
@@ -391,7 +428,19 @@
         showCoverageOnHover: false,
         maxClusterRadius: 48,
         chunkedLoading: true,
+        animate,
         iconCreateFunction: clusterIcon
+      });
+      // The plugin opens clusters with Enter. Buttons are expected to work with Space too.
+      cluster.on('clusterkeydown', (event) => {
+        const { originalEvent, layer } = event as unknown as {
+          originalEvent: KeyboardEvent;
+          layer: import('leaflet').MarkerCluster;
+        };
+        if (originalEvent.key !== ' ') return;
+        originalEvent.preventDefault();
+        layer.zoomToBounds();
+        container.focus();
       });
       map.addLayer(cluster);
       map.on('click', (event) =>
@@ -424,14 +473,15 @@
 </script>
 
 <div class="map-shell">
-  <div class="map" bind:this={container} aria-label="Saved places map"></div>
+  <!-- Leaflet positions everything from the left, whatever the page direction. -->
+  <div class="map" bind:this={container} dir="ltr" role="region" aria-label={t('map.label')}></div>
   <div class="map-tools">
     {#if places.length}
       <button
         type="button"
         onclick={fitPlaces}
-        aria-label="Show all matching places"
-        title="Show all matching places"
+        aria-label={t('map.fitPlaces')}
+        title={t('map.fitPlaces')}
       >
         <Scan size={19} />
       </button>
@@ -440,8 +490,8 @@
       type="button"
       onclick={() => centerOnCurrentLocation()}
       disabled={locating}
-      aria-label="Center map on my location"
-      title="Center map on my location"
+      aria-label={t('map.myLocation')}
+      title={t('map.myLocation')}
     >
       {#if locating}<LoaderCircle class="spin" size={18} />{:else}<LocateFixed size={18} />{/if}
     </button>
@@ -457,14 +507,12 @@
       <span class="tile-spinner" aria-hidden="true"></span>
       <span>
         <strong>
-          {initialTileState === 'slow'
-            ? 'Map tiles are taking longer than expected'
-            : 'Loading map tiles…'}
+          {initialTileState === 'slow' ? t('map.slowTiles') : t('map.loadingTiles')}
         </strong>
         {#if initialTileState === 'slow'}
-          <small>MapMe will keep trying.</small>
+          <small>{t('map.keepTrying')}</small>
         {:else if tileProxyEnabled}
-          <small>Tiles are cached locally to speed up return visits.</small>
+          <small>{t('map.tilesCached')}</small>
         {/if}
       </span>
     </div>
@@ -522,7 +570,8 @@
     max-width: min(28rem, calc(100% - 2rem));
     align-items: center;
     gap: 0.75rem;
-    padding: 0.65rem 1rem 0.65rem 0.8rem;
+    padding-block: 0.65rem;
+    padding-inline: 0.8rem 1rem;
     border: 1px solid var(--line);
     border-radius: 999px;
     background: color-mix(in srgb, var(--cream) 90%, transparent);

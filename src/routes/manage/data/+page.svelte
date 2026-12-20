@@ -8,9 +8,15 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Upload from '@lucide/svelte/icons/upload';
+  import { focusOnMount } from '#lib/focus.js';
+  import { requestErrorMessage } from '#lib/request-error.js';
   import { SvelteSet } from 'svelte/reactivity';
   import type { BackupManifest, ImportPreview } from '#lib/types/index.js';
 
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t, number, date } = useI18n();
+  const dateTime = { dateStyle: 'medium', timeStyle: 'short' } as const;
   let { data } = $props();
   let importFile: HTMLInputElement;
   let restoreFile: HTMLInputElement;
@@ -19,6 +25,7 @@
   const copies = new SvelteSet<number>();
   let importMessage = $state('');
   let importBusy = $state(false);
+  let createBackupButton: HTMLButtonElement;
   let backupBusy = $state(false);
   let backupMessage = $state('');
   let restoreInspection = $state<{
@@ -56,7 +63,7 @@
       const response = await fetch('/api/imports/preview', { method: 'POST', body });
       const result = await readApiResponse<{ preview: ImportPreview; error?: string }>(
         response,
-        'Could not preview import'
+        t('data.previewFailed')
       );
       preview = result.preview;
       included.clear();
@@ -65,7 +72,7 @@
       }
       copies.clear();
     } catch (error) {
-      importMessage = error instanceof Error ? error.message : 'Could not preview import';
+      importMessage = requestErrorMessage(error, t('data.previewFailed'));
     } finally {
       importBusy = false;
     }
@@ -89,12 +96,15 @@
         imported: number;
         skipped: number;
         error?: string;
-      }>(response, 'Import failed');
-      importMessage = `Imported ${result.imported} places; skipped ${result.skipped}.`;
+      }>(response, t('data.importFailed'));
+      importMessage = t('data.imported', {
+        count: result.imported,
+        skipped: result.skipped
+      });
       preview = null;
       importFile.value = '';
     } catch (error) {
-      importMessage = error instanceof Error ? error.message : 'Import failed';
+      importMessage = requestErrorMessage(error, t('data.importFailed'));
     } finally {
       importBusy = false;
     }
@@ -108,20 +118,29 @@
       const result = await readApiResponse<{
         backup: { filename: string };
         error?: string;
-      }>(response, 'Backup failed');
-      backupMessage = `Created ${result.backup.filename}`;
+      }>(response, t('data.backupFailed'));
+      backupMessage = t('data.backupCreated', { name: result.backup.filename });
       await refreshAll();
     } catch (error) {
-      backupMessage = error instanceof Error ? error.message : 'Backup failed';
+      backupMessage = requestErrorMessage(error, t('data.backupFailed'));
     } finally {
       backupBusy = false;
     }
   }
 
   async function deleteBackup(id: string) {
-    if (!confirm(`Delete backup ${id}?`)) return;
-    const response = await fetch(`/api/backups/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (response.ok) await refreshAll();
+    if (!confirm(t('data.confirmDeleteBackup', { name: id }))) return;
+    const response = await fetch(`/api/backups/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    }).catch(() => null);
+    if (!response?.ok) {
+      backupMessage = t('data.backupDeleteFailed');
+      return;
+    }
+    await refreshAll();
+    backupMessage = t('data.backupDeleted', { name: id });
+    // The button that had focus disappears with its backup.
+    createBackupButton.focus();
   }
 
   async function inspectRestore() {
@@ -140,10 +159,10 @@
           expiresAt: string;
         };
         error?: string;
-      }>(response, 'Backup inspection failed');
+      }>(response, t('data.inspectFailed'));
       restoreInspection = result.inspection;
     } catch (error) {
-      restoreMessage = error instanceof Error ? error.message : 'Backup inspection failed';
+      restoreMessage = requestErrorMessage(error, t('data.inspectFailed'));
     } finally {
       restoreBusy = false;
     }
@@ -159,26 +178,25 @@
       const result = await readApiResponse<{
         rollbackBackup: string;
         error?: string;
-      }>(response, 'Could not stage restore');
-      restoreMessage = `Restore staged. Restart the container once to activate it. A rollback backup was created as ${result.rollbackBackup}.`;
+      }>(response, t('data.stageFailed'));
+      restoreMessage = t('data.staged', { name: result.rollbackBackup });
       restoreInspection = null;
     } catch (error) {
-      restoreMessage = error instanceof Error ? error.message : 'Could not stage restore';
+      restoreMessage = requestErrorMessage(error, t('data.stageFailed'));
     } finally {
       restoreBusy = false;
     }
   }
 </script>
 
-<svelte:head><title>Data · MapMe</title></svelte:head>
+<svelte:head><title>{t('data.title')} · MapMe</title></svelte:head>
 <div class="heading">
-  <h1>Data tools</h1>
+  <h1>{t('data.title')}</h1>
 </div>
 
 {#if data.authMode === 'none'}
   <div class="warning">
-    Authentication is disabled. Anyone who can reach this instance can export, delete, back up, or
-    restore its data.
+    {t('data.noAuth')}
   </div>
 {/if}
 
@@ -186,142 +204,179 @@
   <section class="card">
     <FileJson size={22} />
     <h2>GeoJSON</h2>
-    <p>Save your places and MapMe metadata for use in other mapping apps.</p>
-    <a href="/api/exports/places.geojson"><Download size={16} /> Export GeoJSON</a>
+    <p>{t('data.geojsonHint')}</p>
+    <a href="/api/exports/places.geojson"><Download size={16} /> {t('data.exportGeojson')}</a>
   </section>
   <section class="card">
     <FileSpreadsheet size={22} />
     <h2>CSV</h2>
-    <p>Open and edit your place details in a spreadsheet.</p>
-    <a href="/api/exports/places.csv"><Download size={16} /> Export CSV</a>
+    <p>{t('data.csvHint')}</p>
+    <a href="/api/exports/places.csv"><Download size={16} /> {t('data.exportCsv')}</a>
   </section>
 </div>
 
 <section class="card wide">
   <Upload size={22} />
-  <h2>Import places</h2>
+  <h2>{t('data.import')}</h2>
   <p>
-    Preview GeoJSON, CSV, Google My Maps KML, or OsmAnd Favorites GPX. Existing places are never
-    overwritten.
+    {t('data.importHint')}
   </p>
   <div class="controls">
     <input
       bind:this={importFile}
       type="file"
-      aria-label="Import file"
+      aria-label={t('data.importFile')}
       accept=".geojson,.json,.csv,.kml,.gpx"
     />
-    <button onclick={previewImport} disabled={importBusy}>
-      {#if importBusy}<LoaderCircle class="spin" size={16} />{/if} Preview import
+    <button type="button" onclick={previewImport} disabled={importBusy} aria-busy={importBusy}>
+      {#if importBusy}<LoaderCircle class="spin" size={16} />{/if}
+      {t('data.previewImport')}
     </button>
   </div>
-  <small>Maximum {data.importMaxSizeMb} MiB and 10,000 records.</small>
-  {#if importMessage}<p class="message">{importMessage}</p>{/if}
+  <small>{t('data.importLimit', { size: data.importMaxSizeMb, records: 10_000 })}</small>
+  <div role="status">
+    {#if importMessage}<p class="message">{importMessage}</p>{/if}
+  </div>
   {#if preview}
-    <div class="preview-summary">
-      <strong>{preview.total} records</strong>
-      <span>{preview.valid} valid</span><span>{preview.invalid} invalid</span><span>
-        {preview.duplicates} likely duplicates
-      </span>
+    <div class="preview-summary" tabindex="-1" use:focusOnMount>
+      <strong>{t('data.records', { count: preview.total })}</strong>
+      <span>{t('data.valid', { count: preview.valid })}</span>
+      <span>{t('data.invalid', { count: preview.invalid })}</span>
+      <span>{t('data.duplicates', { count: preview.duplicates })}</span>
     </div>
-    <div class="preview-table">
+    <ul role="list" class="preview-table" aria-label={t('data.previewImport')}>
       {#each preview.records as record (record.index)}
-        <label class:invalid={!record.valid} class:duplicate={Boolean(record.duplicateOf)}>
-          <input
-            type="checkbox"
-            disabled={!record.valid}
-            checked={included.has(record.index)}
-            onchange={(event) => toggleSet(included, record.index, event.currentTarget.checked)}
-          />
-          <span>
-            <strong>{record.place?.name ?? record.sourceLabel}</strong><small>
-              {record.errors[0] ??
-                record.duplicateOf?.reason ??
-                record.warnings[0] ??
-                'Ready to import'}
-            </small>
-          </span>
+        {@const name = record.place?.name ?? record.sourceLabel}
+        <li class:invalid={!record.valid} class:duplicate={Boolean(record.duplicateOf)}>
+          <label class="record">
+            <input
+              type="checkbox"
+              disabled={!record.valid}
+              checked={included.has(record.index)}
+              onchange={(event) => toggleSet(included, record.index, event.currentTarget.checked)}
+            />
+            <span>
+              <strong dir="auto">{name}</strong><small>
+                {record.errors[0] ??
+                  record.duplicateOf?.reason ??
+                  record.warnings[0] ??
+                  t('data.ready')}
+              </small>
+            </span>
+          </label>
           {#if record.duplicateOf}
-            <span class="copy">
+            <label class="copy">
               <input
                 type="checkbox"
+                aria-label={t('data.importCopyOf', { name })}
                 checked={copies.has(record.index)}
                 onchange={(event) => {
                   toggleSet(copies, record.index, event.currentTarget.checked);
                   if (event.currentTarget.checked) included.add(record.index);
                 }}
-              /> import copy
-            </span>
+              />
+              {t('data.importCopy')}
+            </label>
           {/if}
-        </label>
+        </li>
       {/each}
-    </div>
-    <button class="commit" onclick={commitImport} disabled={importBusy || !included.size}>
-      Import {included.size} selected places
+    </ul>
+    <button
+      type="button"
+      class="commit"
+      onclick={commitImport}
+      disabled={importBusy || !included.size}
+    >
+      {t('data.importSelected', { count: included.size })}
     </button>
   {/if}
 </section>
 
 <section class="card wide">
   <DatabaseBackup size={22} />
-  <h2>Complete backups</h2>
-  <p>Creates a consistent SQLite snapshot plus every referenced original and thumbnail.</p>
-  <button onclick={createBackup} disabled={backupBusy}>
-    {#if backupBusy}<LoaderCircle class="spin" size={16} />{/if} Create backup
+  <h2>{t('data.backups')}</h2>
+  <p>{t('data.backupsHint')}</p>
+  <button
+    bind:this={createBackupButton}
+    type="button"
+    onclick={createBackup}
+    disabled={backupBusy}
+    aria-busy={backupBusy}
+  >
+    {#if backupBusy}<LoaderCircle class="spin" size={16} />{/if}
+    {t('data.createBackup')}
   </button>
-  {#if backupMessage}<p class="message">{backupMessage}</p>{/if}
-  <div class="backup-list">
+  <div role="status">
+    {#if backupMessage}<p class="message">{backupMessage}</p>{/if}
+  </div>
+  <ul role="list" class="backup-list">
     {#each data.backups as backup (backup.id)}
-      <div>
+      <li>
         <span>
-          <strong>{backup.filename}</strong><small>
-            {(backup.size / 1024 / 1024).toFixed(1)} MiB · {new Date(
-              backup.createdAt
-            ).toLocaleString()}
+          <strong><bdi dir="ltr">{backup.filename}</bdi></strong><small>
+            <bdi>
+              {number(backup.size / 1024 / 1024, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1
+              })} MiB
+            </bdi>
+            · {date(backup.createdAt, dateTime)}
           </small>
         </span>
         <a
           href={`/api/backups/${encodeURIComponent(backup.id)}`}
-          aria-label={`Download ${backup.filename}`}
+          aria-label={t('details.downloadFile', { name: backup.filename })}
         >
           <Download size={16} />
         </a>
-        <button onclick={() => deleteBackup(backup.id)} aria-label={`Delete ${backup.filename}`}>
+        <button
+          type="button"
+          onclick={() => deleteBackup(backup.id)}
+          aria-label={t('details.deleteFile', { name: backup.filename })}
+        >
           <Trash2 size={16} />
         </button>
-      </div>
+      </li>
     {/each}
-  </div>
+  </ul>
 </section>
 
 <section class="card wide danger-zone">
   <ArchiveArrowUp size={22} />
-  <h2>Restore a backup</h2>
+  <h2>{t('data.restore')}</h2>
   <p>
-    Inspection is non-destructive. Confirmation creates a rollback backup and requires one
-    deliberate container restart.
+    {t('data.restoreHint')}
   </p>
   <div class="controls">
     <input
       bind:this={restoreFile}
       type="file"
-      aria-label="Backup file"
+      aria-label={t('data.backupFile')}
       accept=".zip,application/zip"
     />
-    <button onclick={inspectRestore} disabled={restoreBusy}>Inspect backup</button>
+    <button type="button" onclick={inspectRestore} disabled={restoreBusy} aria-busy={restoreBusy}>
+      {t('data.inspect')}
+    </button>
   </div>
-  <small>Maximum compressed upload: {data.restoreMaxSizeMb} MiB.</small>
+  <small>{t('data.restoreLimit', { size: data.restoreMaxSizeMb })}</small>
   {#if restoreInspection}
-    <div class="restore-confirm">
-      <strong>Valid MapMe backup</strong>
+    <div class="restore-confirm" tabindex="-1" use:focusOnMount>
+      <strong>{t('data.validBackup')}</strong>
       <span>
-        Created {new Date(restoreInspection.manifest.createdAt).toLocaleString()} · schema {restoreInspection
-          .manifest.schemaVersion} · {restoreInspection.manifest.attachmentCount} attachments
+        {t('data.backupSummary', {
+          date: date(restoreInspection.manifest.createdAt, dateTime),
+          schema: restoreInspection.manifest.schemaVersion,
+          count: restoreInspection.manifest.attachmentCount
+        })}
       </span>
-      <button onclick={confirmRestore} disabled={restoreBusy}>Stage this restore</button>
+      <button type="button" onclick={confirmRestore} disabled={restoreBusy}>
+        {t('data.stage')}
+      </button>
     </div>
   {/if}
-  {#if restoreMessage}<p class="message">{restoreMessage}</p>{/if}
+  <div role="status">
+    {#if restoreMessage}<p class="message">{restoreMessage}</p>{/if}
+  </div>
 </section>
 
 <style>
@@ -404,7 +459,7 @@
     font-size: 0.82rem;
   }
   .controls input::file-selector-button {
-    margin-right: 0.65rem;
+    margin-inline-end: 0.65rem;
     padding: 0.38rem 0.7rem;
     border: 0;
     border-radius: var(--radius-xs);
@@ -434,13 +489,19 @@
     margin: 1rem 0 0.5rem;
     font-size: 0.78rem;
   }
+  .preview-table,
+  .backup-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
   .preview-table {
     max-height: 24rem;
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: 0.6rem;
   }
-  .preview-table > label {
+  .preview-table > li {
     display: flex;
     gap: 0.6rem;
     align-items: center;
@@ -448,10 +509,17 @@
     border-bottom: 1px solid var(--line);
     font-size: 0.78rem;
   }
-  .preview-table label.invalid {
+  .record {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .preview-table li.invalid {
     background: var(--danger-bg);
   }
-  .preview-table label.duplicate {
+  .preview-table li.duplicate {
     background: var(--warning-bg);
   }
   .preview-table span {
@@ -461,6 +529,8 @@
   .preview-table .copy {
     flex: 0 0 auto;
     display: flex;
+    align-items: center;
+    gap: 0.35rem;
   }
   .commit {
     margin-top: 0.7rem;
@@ -468,7 +538,7 @@
   .backup-list {
     margin-top: 0.7rem;
   }
-  .backup-list > div {
+  .backup-list > li {
     display: flex;
     align-items: center;
     gap: 0.4rem;
@@ -509,6 +579,7 @@
   .restore-confirm button {
     justify-self: start;
     background: var(--danger);
+    color: var(--on-danger);
   }
   :global(.spin) {
     animation: spin 1s linear infinite;

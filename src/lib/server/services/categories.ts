@@ -5,12 +5,13 @@ import type { z } from 'zod';
 import type { categorySchema } from '#lib/schemas/category.js';
 import { transaction } from '#lib/server/db/transaction.js';
 import { listCategories } from '#lib/server/db/queries/categories.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 type CategoryInput = z.infer<typeof categorySchema>;
 
 export function saveCategory(input: CategoryInput) {
   const iconName = resolveCategoryIcon(input.iconName);
-  if (!iconName) throw new Error('Unknown Lucide icon');
+  if (!iconName) throw new LocalizedError('error.unknownIcon');
   const id = input.id ?? randomUUID();
   const now = new Date().toISOString();
   transaction((database) => {
@@ -30,7 +31,7 @@ export function saveCategory(input: CategoryInput) {
           now,
           id
         );
-      if (result.changes !== 1) throw new Error('Category not found');
+      if (result.changes !== 1) throw new LocalizedError('error.categoryMissing');
     } else {
       database
         .prepare(
@@ -54,14 +55,14 @@ export function saveCategory(input: CategoryInput) {
 }
 
 export function deleteCategory(id: string, replacementId: string): void {
-  if (id === replacementId) throw new Error('Replacement must be a different category');
+  if (id === replacementId) throw new LocalizedError('error.categorySame');
   transaction((database) => {
     const category = database.prepare('SELECT is_system FROM categories WHERE id = ?').get(id) as
       { is_system: number } | undefined;
-    if (!category) throw new Error('Category not found');
-    if (category.is_system === 1) throw new Error('The system Other category cannot be deleted');
+    if (!category) throw new LocalizedError('error.categoryMissing');
+    if (category.is_system === 1) throw new LocalizedError('error.categorySystem');
     if (!database.prepare('SELECT 1 FROM categories WHERE id = ?').get(replacementId)) {
-      throw new Error('Replacement category not found');
+      throw new LocalizedError('error.categoryReplacementMissing');
     }
     database
       .prepare('UPDATE places SET category_id = ?, updated_at = ? WHERE category_id = ?')

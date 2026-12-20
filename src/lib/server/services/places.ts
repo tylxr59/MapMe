@@ -16,6 +16,7 @@ import {
 import { getDatabase } from '#lib/server/db/driver.js';
 import { storagePaths, safeStoragePath } from '#lib/server/storage/paths.js';
 import { mutationLock } from '#lib/server/mutation-lock.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 function replacePlaceLinks(
   database: DatabaseSync,
@@ -39,8 +40,9 @@ export function insertPlace(
   id = input.id ?? randomUUID(),
   now = new Date().toISOString()
 ): string {
-  if (!categoryExists(input.categoryId, database)) throw new Error('Category does not exist');
-  if (!placeListExists(input.listId, database)) throw new Error('List does not exist');
+  if (!categoryExists(input.categoryId, database))
+    throw new LocalizedError('error.categoryMissing');
+  if (!placeListExists(input.listId, database)) throw new LocalizedError('error.listMissing');
   database
     .prepare(
       `INSERT INTO places (
@@ -84,8 +86,9 @@ export function createPlace(input: ValidatedPlaceInput): PlaceDetail {
 export function updatePlace(id: string, input: ValidatedPlaceInput): PlaceDetail {
   const now = new Date().toISOString();
   transaction((database) => {
-    if (!categoryExists(input.categoryId, database)) throw new Error('Category does not exist');
-    if (!placeListExists(input.listId, database)) throw new Error('List does not exist');
+    if (!categoryExists(input.categoryId, database))
+      throw new LocalizedError('error.categoryMissing');
+    if (!placeListExists(input.listId, database)) throw new LocalizedError('error.listMissing');
     const result = database
       .prepare(
         `UPDATE places SET
@@ -111,7 +114,7 @@ export function updatePlace(id: string, input: ValidatedPlaceInput): PlaceDetail
         now,
         id
       );
-    if (result.changes !== 1) throw new Error('Place not found');
+    if (result.changes !== 1) throw new LocalizedError('error.placeMissing');
     replacePlaceLinks(database, id, input.links, now);
     refreshPlaceSearch(id, database);
   });
@@ -122,7 +125,7 @@ export function setPlaceFavorite(id: string, isFavorite: boolean): PlaceDetail {
   const result = getDatabase()
     .prepare('UPDATE places SET is_favorite = ?, updated_at = ? WHERE id = ?')
     .run(isFavorite ? 1 : 0, new Date().toISOString(), id);
-  if (result.changes !== 1) throw new Error('Place not found');
+  if (result.changes !== 1) throw new LocalizedError('error.placeMissing');
   return getPlace(id)!;
 }
 
@@ -137,7 +140,7 @@ async function deletePlaceUnlocked(id: string): Promise<void> {
       .all(id) as unknown as Array<{ storage_name: string; thumbnail_storage_name: string }>;
     deletePlaceSearch(id, database);
     const result = database.prepare('DELETE FROM places WHERE id = ?').run(id);
-    if (result.changes !== 1) throw new Error('Place not found');
+    if (result.changes !== 1) throw new LocalizedError('error.placeMissing');
     return rows;
   });
   for (const file of files) {

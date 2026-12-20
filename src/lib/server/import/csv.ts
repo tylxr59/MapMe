@@ -1,4 +1,6 @@
 import { parse } from 'csv-parse/sync';
+import type { Translator } from '#lib/i18n/translator.js';
+import { english } from '#lib/server/i18n.js';
 import type { RawImportCandidate } from './common';
 
 const known = new Set([
@@ -22,7 +24,7 @@ const known = new Set([
   'updated_at'
 ]);
 
-export function parseCsvImport(content: string): RawImportCandidate[] {
+export function parseCsvImport(content: string, { t }: Translator = english): RawImportCandidate[] {
   const rows = parse(content, {
     columns: true,
     bom: true,
@@ -31,7 +33,7 @@ export function parseCsvImport(content: string): RawImportCandidate[] {
     max_record_size: 100_000
   }) as Array<Record<string, string>>;
   return rows.slice(0, 10_000).map((row, index) => ({
-    sourceLabel: `Row ${index + 2}`,
+    sourceLabel: t('import.row', { number: index + 2 }),
     id: row.id || undefined,
     name: row.name,
     latitude: row.latitude,

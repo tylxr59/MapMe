@@ -1,6 +1,14 @@
 @import '@fontsource-variable/geist/index.css';
 @import '@fontsource-variable/geist-mono/index.css';
 
+/* Multiply horizontal offsets by this so they flip on right-to-left pages. */
+:root {
+  --direction: 1;
+}
+:root[dir='rtl'] {
+  --direction: -1;
+}
+
 :root {
   color-scheme: light;
   --font-sans:
@@ -27,7 +35,7 @@
 
   --text: #19202c;
   --text-secondary: #525e70;
-  --ink-muted: #687588;
+  --ink-muted: #5a6678;
   --paper: #f5f7fb;
   --cream: #fff;
   --surface-raised: #fff;
@@ -43,13 +51,16 @@
   --accent-bg: var(--brand);
   --accent-text: #fff;
   --favorite: #ec3e65;
+  --favorite-text: #b91f45;
   --marigold: #ee9900;
   --marigold-soft: #fff4d9;
   --input-bg: var(--cream);
-  --input-border: var(--line-strong);
+  /* At least 3:1 against the page, so the edges of form fields stay visible. */
+  --input-border: #848f9f;
   --badge-bg: var(--surface-muted);
   --badge-text: var(--text-secondary);
-  --danger: #cb3344;
+  --danger: #c02a3b;
+  --on-danger: #fff;
   --danger-soft: #fff0f1;
   --danger-bg: #ffe5e7;
   --danger-text: #9a2031;
@@ -87,14 +98,17 @@
   --surface-selected: #1d3353;
   --line: #303845;
   --line-strong: #465163;
+  --input-border: #6f7c91;
   --brand: #216bea;
-  --brand-hover: #2674f7;
+  --brand-hover: #1b62dc;
   --brand-soft: #203859;
   --brand-text: #8dbfff;
   --favorite: #ff7091;
+  --favorite-text: #ff8aa6;
   --marigold: #ffbd49;
   --marigold-soft: #382c15;
   --danger: #ff8b98;
+  --on-danger: #3a0b13;
   --danger-soft: #3b212b;
   --danger-bg: #47242e;
   --danger-text: #ffb4bc;
@@ -165,6 +179,42 @@ h2,
 h3 {
   letter-spacing: -0.01em;
 }
+/* Arabic joins its letters, and Arabic and Devanagari marks sit far above and below the line.
+   Tight tracking and leading made for Latin text break both. */
+:root:lang(ar) *,
+:root:lang(hi) * {
+  letter-spacing: 0 !important;
+}
+:root:lang(ar) :is(h1, h2, h3, .tagline),
+:root:lang(hi) :is(h1, h2, h3, .tagline) {
+  line-height: 1.35 !important;
+}
+/* Names can be in any script. Let each pick its own direction, but keep it lined up with the
+   page instead of jumping to the other side. Notes are whole paragraphs, so they align freely. */
+:root[dir='ltr'] [dir='auto']:not(input, textarea, .notes) {
+  text-align: left;
+}
+:root[dir='rtl'] [dir='auto']:not(input, textarea, .notes) {
+  text-align: right;
+}
+[dir='rtl'] .mirror-rtl {
+  transform: scaleX(-1);
+}
+.skip-link {
+  position: fixed;
+  z-index: 3000;
+  top: 0.75rem;
+  inset-inline-start: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -182,6 +232,16 @@ h3 {
 @keyframes mapme-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -225,6 +285,10 @@ h3 {
   color: var(--text-secondary) !important;
   font: 400 1.25rem/2.4rem var(--font-sans) !important;
   transition: background 120ms ease;
+}
+.leaflet-control-zoom a:focus-visible {
+  /* The rounded container clips anything drawn outside the button. */
+  outline-offset: -3px;
 }
 .leaflet-control-zoom a:hover {
   background: var(--surface-muted) !important;

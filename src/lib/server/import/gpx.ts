@@ -1,5 +1,7 @@
 import { SaxesParser } from 'saxes';
 import sanitizeHtml from 'sanitize-html';
+import type { Translator } from '#lib/i18n/translator.js';
+import { english, LocalizedError } from '#lib/server/i18n.js';
 import type { RawImportCandidate } from './common';
 
 const MAX_WAYPOINTS = 10_000;
@@ -48,10 +50,10 @@ function safeHttpUrl(value: string): string | undefined {
   }
 }
 
-function finalizeWaypoint(waypoint: GpxWaypoint): RawImportCandidate {
+function finalizeWaypoint(waypoint: GpxWaypoint, { t }: Translator): RawImportCandidate {
   const warnings = [...waypoint.warnings];
-  const fallbackName = `Waypoint ${waypoint.index}`;
-  if (!waypoint.name) warnings.push(`Waypoint had no name and was named "${fallbackName}".`);
+  const fallbackName = t('import.waypoint', { number: waypoint.index });
+  if (!waypoint.name) warnings.push(t('import.waypointNamed', { name: fallbackName }));
 
   const extensionAddress =
     waypoint.extensions['osmand.address'] ?? waypoint.extensions['gpx.extension.address'] ?? '';
@@ -65,7 +67,7 @@ function finalizeWaypoint(waypoint: GpxWaypoint): RawImportCandidate {
     waypoint.extensions['osmand.url'] ||
     '';
   const sourceUrl = safeHttpUrl(rawSourceUrl);
-  if (rawSourceUrl && !sourceUrl) warnings.push('A non-HTTP source URL was ignored.');
+  if (rawSourceUrl && !sourceUrl) warnings.push(t('import.sourceUrlIgnored'));
 
   const extraProperties: Record<string, unknown> = { ...waypoint.extensions };
   if (waypoint.time) extraProperties['gpx.time'] = waypoint.time;
@@ -75,7 +77,7 @@ function finalizeWaypoint(waypoint: GpxWaypoint): RawImportCandidate {
 
   if (JSON.stringify(extraProperties).length > MAX_EXTENSION_PROPERTIES_SIZE) {
     for (const key of Object.keys(extraProperties)) delete extraProperties[key];
-    warnings.push('GPX extension properties exceeded 64 KiB and were discarded.');
+    warnings.push(t('import.gpxDiscarded'));
   }
 
   return {
@@ -93,7 +95,7 @@ function finalizeWaypoint(waypoint: GpxWaypoint): RawImportCandidate {
   };
 }
 
-export function parseGpxImport(content: string): RawImportCandidate[] {
+export function parseGpxImport(content: string, i18n: Translator = english): RawImportCandidate[] {
   if (/<!DOCTYPE|<!ENTITY/i.test(content)) throw new Error('GPX DTDs and entities are not allowed');
 
   const records: RawImportCandidate[] = [];
@@ -123,7 +125,7 @@ export function parseGpxImport(content: string): RawImportCandidate[] {
     if (name === 'wpt') {
       if (waypoint) throw new Error('Nested GPX waypoints are not supported');
       if (records.length >= MAX_WAYPOINTS) {
-        throw new Error(`GPX contains more than ${MAX_WAYPOINTS.toLocaleString()} waypoints`);
+        throw new LocalizedError('error.gpxTooMany', { limit: MAX_WAYPOINTS });
       }
       waypoint = {
         index: records.length + 1,
@@ -187,7 +189,7 @@ export function parseGpxImport(content: string): RawImportCandidate[] {
       }
 
       if (name === 'wpt') {
-        records.push(finalizeWaypoint(waypoint));
+        records.push(finalizeWaypoint(waypoint, i18n));
         waypoint = null;
       }
     }
@@ -199,27 +201,20 @@ export function parseGpxImport(content: string): RawImportCandidate[] {
 
   parser.write(content).close();
 
-  if (!sawGpxRoot) throw new Error('File is not a GPX document');
+  if (!sawGpxRoot) throw new LocalizedError('error.gpxInvalid');
   if (!records.length) {
     if (routeCount || trackCount) {
-      throw new Error('GPX contains no waypoints. Tracks and routes are not imported as places.');
+      throw new LocalizedError('error.gpxTracksOnly');
     }
-    throw new Error('GPX contains no waypoints to import');
+    throw new LocalizedError('error.gpxEmpty');
   }
 
   if (routeCount || trackCount) {
     const skipped = [
-      routeCount ? `${routeCount} route${routeCount === 1 ? '' : 's'}` : '',
-      trackCount ? `${trackCount} track${trackCount === 1 ? '' : 's'}` : ''
-    ]
-      .filter(Boolean)
-      .join(' and ');
-    for (const record of records) {
-      record.warnings = [
-        ...(record.warnings ?? []),
-        `Skipped ${skipped}; only waypoints are imported.`
-      ];
-    }
+      ...(routeCount ? [i18n.t('import.routesSkipped', { count: routeCount })] : []),
+      ...(trackCount ? [i18n.t('import.tracksSkipped', { count: trackCount })] : [])
+    ];
+    for (const record of records) record.warnings = [...(record.warnings ?? []), ...skipped];
   }
 
   return records;

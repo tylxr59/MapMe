@@ -2,12 +2,16 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { listDeleteSchema, listSchema } from '#lib/schemas/list.js';
 import { listPlaceLists } from '#lib/server/db/queries/lists.js';
+import { errorMessage, localizeDefaultName, storedDefaultName } from '#lib/server/i18n.js';
 import { deletePlaceList, savePlaceList } from '#lib/server/services/lists.js';
 
-export const load: PageServerLoad = () => ({ lists: listPlaceLists() });
+export const load: PageServerLoad = ({ locals }) => ({
+  lists: listPlaceLists().map((item) => localizeDefaultName(item, locals.i18n))
+});
 
 export const actions = {
-  save: async ({ request }) => {
+  save: async ({ request, locals }) => {
+    const { t } = locals.i18n;
     const form = Object.fromEntries(await request.formData());
     if (!form.id && form.sortOrder === undefined) {
       const lists = listPlaceLists();
@@ -17,29 +21,33 @@ export const actions = {
     }
     const parsed = listSchema.safeParse(form);
     if (!parsed.success) {
-      return fail(400, { message: 'Check the list fields.', issues: parsed.error.issues });
+      return fail(400, { message: t('lists.checkFields'), issues: parsed.error.issues });
     }
     try {
-      savePlaceList(parsed.data);
+      savePlaceList({
+        ...parsed.data,
+        name: storedDefaultName(parsed.data.id, parsed.data.name, locals.i18n)
+      });
       return {
         success: true,
-        message: parsed.data.id ? 'List changes saved.' : 'List added.'
+        message: t(parsed.data.id ? 'lists.saved' : 'lists.added')
       };
     } catch (error) {
       return fail(400, {
-        message: error instanceof Error ? error.message : 'Could not save list'
+        message: errorMessage(error, locals.i18n, 'lists.saveFailed')
       });
     }
   },
-  delete: async ({ request }) => {
+  delete: async ({ request, locals }) => {
+    const { t } = locals.i18n;
     const parsed = listDeleteSchema.safeParse(Object.fromEntries(await request.formData()));
-    if (!parsed.success) return fail(400, { message: 'Choose a valid replacement list.' });
+    if (!parsed.success) return fail(400, { message: t('lists.chooseReplacement') });
     try {
       deletePlaceList(parsed.data.id, parsed.data.replacementId);
-      return { success: true, message: 'List deleted and its places reassigned.' };
+      return { success: true, message: t('lists.deleted') };
     } catch (error) {
       return fail(400, {
-        message: error instanceof Error ? error.message : 'Could not delete list'
+        message: errorMessage(error, locals.i18n, 'lists.deleteFailed')
       });
     }
   }

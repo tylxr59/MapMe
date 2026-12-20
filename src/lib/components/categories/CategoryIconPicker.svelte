@@ -14,6 +14,10 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Search from '@lucide/svelte/icons/search';
   import { onDestroy } from 'svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
+  const id = $props.id();
 
   let {
     value,
@@ -117,9 +121,11 @@
 
 <div class="icon-picker">
   <div class="picker-heading">
-    <span>Icon</span>
+    <span>{t('icons.label')}</span>
     <a href="https://lucide.dev/icons/" target="_blank" rel="noreferrer noopener">
-      Browse Lucide icons <ExternalLink size={12} />
+      {t('icons.browse')}
+      <ExternalLink size={12} />
+      <span class="sr-only">{t('common.opensInNewTab')}</span>
     </a>
   </div>
 
@@ -130,8 +136,11 @@
       {value}
       required
       aria-invalid={!valid}
-      aria-describedby={!valid ? 'invalid-icon-help' : undefined}
-      placeholder="Lucide icon ID, e.g. target"
+      aria-label={t('icons.idLabel')}
+      aria-describedby={!valid ? `${id}-help` : undefined}
+      placeholder={t('icons.idPlaceholder')}
+      autocapitalize="none"
+      spellcheck="false"
       oninput={(event) => {
         const next = event.currentTarget.value.trim().toLowerCase();
         onchange(next, iconValidityCache.get(next)?.svg);
@@ -139,7 +148,7 @@
     />
   </div>
   {#if !valid}
-    <small id="invalid-icon-help" class="invalid-help">Enter a valid Lucide icon ID.</small>
+    <small id={`${id}-help`} class="invalid-help">{t('icons.invalid')}</small>
   {/if}
 
   <label class="search-field">
@@ -147,26 +156,28 @@
     <input
       bind:value={query}
       type="search"
-      placeholder="Search places: shooting range, overlanding, urbex…"
-      aria-label="Search category icons"
+      placeholder={t('icons.searchPlaceholder')}
+      aria-label={t('icons.search')}
     />
   </label>
 
-  <div class="icon-results" role="listbox" aria-label="Matching icons">
+  <p class="sr-only" role="status">
+    {query.trim() ? t('icons.resultCount', { count: matches.length }) : ''}
+  </p>
+  <div class="icon-results" role="group" aria-label={t('icons.results')}>
     {#each matches as icon (icon.name)}
       <button
         type="button"
         class:selected={value === icon.name}
-        role="option"
-        aria-selected={value === icon.name}
+        aria-pressed={value === icon.name}
         title={icon.name}
         onclick={() => onchange(icon.name, icon.svg)}
       >
         {@html icon.svg}
-        <span>{icon.name}</span>
+        <span lang="en" dir="ltr">{icon.name}</span>
       </button>
     {:else}
-      <p>No close matches. You can still paste any Lucide icon ID above.</p>
+      <p>{t('icons.noMatches')}</p>
     {/each}
   </div>
 </div>
@@ -214,7 +225,7 @@
   .icon-id-field:focus-within,
   .search-field:focus-within {
     border-color: var(--brand-text);
-    outline: 3px solid var(--focus-ring);
+    outline: 2px solid var(--brand-text);
     outline-offset: 2px;
   }
   .icon-id-field.invalid {
@@ -277,7 +288,7 @@
     color: var(--brand-text);
   }
   .icon-results button:focus-visible {
-    outline: 3px solid var(--focus-ring);
+    outline: 2px solid var(--brand-text);
     outline-offset: 1px;
   }
   .icon-results button :global(svg) {

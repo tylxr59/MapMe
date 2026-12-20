@@ -12,9 +12,10 @@ import { safeLocalRedirect } from '#lib/server/security/redirect.js';
 
 export const actions = {
   default: async (event) => {
+    const { t } = event.locals.i18n;
     const config = getAppConfig();
     if (!config || config.authMode !== 'password') {
-      return fail(400, { message: 'Password login is not enabled.' });
+      return fail(400, { message: t('login.disabled') });
     }
     let ip = 'unknown';
     try {
@@ -26,14 +27,14 @@ export const actions = {
     const limit = loginRateLimit(clientKey);
     if (!limit.allowed) {
       return fail(429, {
-        message: `Too many login attempts. Try again in ${limit.retryAfterSeconds} seconds.`
+        message: t('login.rateLimited', { count: limit.retryAfterSeconds })
       });
     }
     const form = await event.request.formData();
     const password = String(form.get('password') ?? '');
     if (!(await verifyPassword(password, config.passwordHash))) {
       recordLoginFailure(clientKey);
-      return fail(400, { message: 'Incorrect password.' });
+      return fail(400, { message: t('login.incorrect') });
     }
     clearLoginFailures(clientKey);
     const session = createSession(config.passwordHash);

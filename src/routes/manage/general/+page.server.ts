@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { hashPassword } from '#lib/server/auth/password.js';
+import { customIssueMessage, errorMessage } from '#lib/server/i18n.js';
 import { clearSessions, createSession, SESSION_COOKIE } from '#lib/server/auth/sessions.js';
 import {
   appConfigSchema,
@@ -24,8 +25,9 @@ export const load: PageServerLoad = ({ request }) => {
 
 export const actions = {
   default: async (event) => {
+    const { i18n } = event.locals;
     const current = getAppConfig();
-    if (!current) return fail(409, { message: 'MapMe setup is incomplete.' });
+    if (!current) return fail(409, { message: i18n.t('error.setupIncomplete') });
     const form = await event.request.formData();
     const origin = String(form.get('origin') ?? '').trim();
     const authMode = String(form.get('authMode') ?? '');
@@ -35,7 +37,7 @@ export const actions = {
     const proxyTrustedCidrs = String(form.get('proxyTrustedCidrs') ?? '');
 
     if (password !== passwordConfirm) {
-      return fail(400, { message: 'The passwords do not match.' });
+      return fail(400, { message: i18n.t('access.passwordMismatch') });
     }
 
     let passwordHash = current.passwordHash;
@@ -44,12 +46,12 @@ export const actions = {
         passwordHash = await hashPassword(password);
       } catch (error) {
         return fail(400, {
-          message: error instanceof Error ? error.message : 'Could not secure the password.'
+          message: errorMessage(error, i18n, 'error.passwordInvalid')
         });
       }
     }
     if (authMode === 'password' && !passwordHash.startsWith('$argon2id$')) {
-      return fail(400, { message: 'Enter and confirm a password.' });
+      return fail(400, { message: i18n.t('general.passwordRequired') });
     }
 
     const parsed = appConfigSchema.safeParse({
@@ -62,7 +64,7 @@ export const actions = {
     });
     if (!parsed.success) {
       return fail(400, {
-        message: parsed.error.issues[0]?.message ?? 'Check the settings fields.'
+        message: customIssueMessage(parsed.error.issues[0], i18n) ?? i18n.t('access.checkFields')
       });
     }
 
@@ -84,6 +86,6 @@ export const actions = {
     } else if (config.authMode !== 'password') {
       event.cookies.delete(SESSION_COOKIE, { path: '/' });
     }
-    return { success: true, message: 'General settings saved.' };
+    return { success: true, message: i18n.t('general.saved') };
   }
 } satisfies Actions;

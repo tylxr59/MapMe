@@ -1,3 +1,5 @@
+import type { Translator } from '#lib/i18n/translator.js';
+import { english, LocalizedError } from '#lib/server/i18n.js';
 import type { RawImportCandidate } from './common';
 
 const known = new Set([
@@ -23,12 +25,15 @@ const known = new Set([
   'photosOmitted'
 ]);
 
-export function parseGeoJsonImport(content: string): RawImportCandidate[] {
+export function parseGeoJsonImport(
+  content: string,
+  { t }: Translator = english
+): RawImportCandidate[] {
   const value = JSON.parse(content) as unknown;
   const document =
     value && typeof value === 'object' ? (value as Record<string, unknown>) : Object.create(null);
   if (document.type !== 'FeatureCollection' || !Array.isArray(document.features)) {
-    throw new Error('GeoJSON must be a FeatureCollection');
+    throw new LocalizedError('error.importGeojson');
   }
   return document.features.slice(0, 10_000).map((value: unknown, index: number) => {
     const feature =
@@ -47,7 +52,7 @@ export function parseGeoJsonImport(content: string): RawImportCandidate[] {
     );
     const extraSize = JSON.stringify(extraProperties).length;
     return {
-      sourceLabel: `Feature ${index + 1}`,
+      sourceLabel: t('import.feature', { number: index + 1 }),
       id:
         typeof properties.id === 'string'
           ? properties.id
@@ -72,10 +77,10 @@ export function parseGeoJsonImport(content: string): RawImportCandidate[] {
       sourceUrl: properties.sourceUrl,
       extraProperties: extraSize <= 65_536 ? extraProperties : {},
       warnings: [
-        ...(geometry.type !== 'Point' ? ['Only Point geometries can be imported.'] : []),
-        ...(extraSize > 65_536 ? ['Unknown properties exceeded 64 KiB and were discarded.'] : []),
+        ...(geometry.type !== 'Point' ? [t('import.pointOnly')] : []),
+        ...(extraSize > 65_536 ? [t('import.propertiesDiscarded')] : []),
         ...(Array.isArray(properties.attachments) && properties.attachments.length
-          ? ['Photo metadata was present, but photo binaries are not imported.']
+          ? [t('import.photosIgnored')]
           : [])
       ]
     };

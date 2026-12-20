@@ -5,28 +5,33 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import AtlasPanel from '#lib/components/brand/AtlasPanel.svelte';
 
+  import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
   let authMode = $state(form?.values?.authMode ?? data.authMode);
 </script>
 
-<svelte:head><title>Set up MapMe</title></svelte:head>
+<svelte:head><title>{t('setup.title')}</title></svelte:head>
 
 <main class="setup-shell">
   <AtlasPanel />
   <section class="setup-card">
     <header>
-      <h1>Make MapMe yours</h1>
-      <p>Choose the address and sign-in method for your map.</p>
+      <h1>{t('setup.heading')}</h1>
+      <p>{t('setup.intro')}</p>
+      <div class="language-choice"><LanguagePicker /></div>
     </header>
 
     <form method="POST">
       <fieldset>
-        <legend><Network size={19} /> Map address</legend>
-        <p class="hint">
-          Use the address you’ll open in your browser, including any reverse proxy.
+        <legend><Network size={19} /> {t('setup.address')}</legend>
+        <p class="hint" id="origin-hint">
+          {t('setup.addressHint')}
         </p>
-        <label for="origin">Public address</label>
+        <label for="origin">{t('access.publicAddress')}</label>
         <input
           id="origin"
           name="origin"
@@ -35,31 +40,33 @@
           value={form?.values?.origin ?? data.origin}
           placeholder="https://map.example.com"
           autocomplete="url"
+          aria-describedby="origin-hint"
+          dir="ltr"
         />
       </fieldset>
 
       <fieldset>
-        <legend><ShieldCheck size={19} /> Access protection</legend>
+        <legend><ShieldCheck size={19} /> {t('access.protection')}</legend>
         <div class="choices">
           <label class:chosen={authMode === 'password'}>
             <input type="radio" name="authMode" value="password" bind:group={authMode} />
             <span>
-              <strong>Password <em>Recommended</em></strong>
-              <small>Protect MapMe with one shared administrator password.</small>
+              <strong>{t('access.password')} <em>{t('access.recommended')}</em></strong>
+              <small>{t('access.passwordHint')}</small>
             </span>
           </label>
           <label class:chosen={authMode === 'none'}>
             <input type="radio" name="authMode" value="none" bind:group={authMode} />
             <span>
-              <strong>No sign-in</strong>
-              <small>Only use this on a private, trusted network.</small>
+              <strong>{t('access.none')}</strong>
+              <small>{t('access.noneHint')}</small>
             </span>
           </label>
           <label class:chosen={authMode === 'proxy'}>
             <input type="radio" name="authMode" value="proxy" bind:group={authMode} />
             <span>
-              <strong>Reverse proxy</strong>
-              <small>Trust an identity header from specific proxy networks.</small>
+              <strong>{t('access.proxy')}</strong>
+              <small>{t('access.proxyHint')}</small>
             </span>
           </label>
         </div>
@@ -67,7 +74,7 @@
         {#if authMode === 'password'}
           <div class="two-column">
             <div>
-              <label for="password"><LockKeyhole size={15} /> Password</label>
+              <label for="password"><LockKeyhole size={15} /> {t('access.password')}</label>
               <input
                 id="password"
                 name="password"
@@ -79,7 +86,7 @@
               />
             </div>
             <div>
-              <label for="passwordConfirm">Confirm password</label>
+              <label for="passwordConfirm">{t('access.confirmPassword')}</label>
               <input
                 id="passwordConfirm"
                 name="passwordConfirm"
@@ -94,23 +101,25 @@
         {:else if authMode === 'proxy'}
           <div class="two-column">
             <div>
-              <label for="proxyHeader">Identity header</label>
+              <label for="proxyHeader">{t('access.identityHeader')}</label>
               <input
                 id="proxyHeader"
                 name="proxyHeader"
                 required
                 value={form?.values?.proxyHeader ?? data.proxyHeader}
                 placeholder="Remote-User"
+                dir="ltr"
               />
             </div>
             <div>
-              <label for="proxyTrustedCidrs">Trusted proxy networks</label>
+              <label for="proxyTrustedCidrs">{t('access.trustedNetworks')}</label>
               <input
                 id="proxyTrustedCidrs"
                 name="proxyTrustedCidrs"
                 required
                 value={form?.values?.proxyTrustedCidrs ?? data.proxyTrustedCidrs}
                 placeholder="172.18.0.0/16"
+                dir="ltr"
               />
             </div>
           </div>
@@ -118,7 +127,7 @@
       </fieldset>
 
       {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
-      <button type="submit">Finish setup <ArrowRight size={18} /></button>
+      <button type="submit">{t('setup.finish')} <ArrowRight class="mirror-rtl" size={18} /></button>
     </form>
   </section>
 </main>
@@ -153,6 +162,9 @@
     font-weight: 680;
     letter-spacing: -0.035em;
     line-height: 1.02;
+  }
+  .language-choice {
+    margin-top: 1.25rem;
   }
   header p,
   .hint {
@@ -213,7 +225,9 @@
   }
   input:focus {
     border-color: var(--brand-text);
-    box-shadow: 0 0 0 4px var(--focus-ring);
+    box-shadow:
+      0 0 0 1px var(--brand-text),
+      0 0 0 4px var(--focus-ring);
   }
   .choices {
     display: grid;

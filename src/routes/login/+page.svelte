@@ -4,19 +4,23 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import AtlasPanel from '#lib/components/brand/AtlasPanel.svelte';
+  import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
   let { form } = $props();
   let submitting = $state(false);
 </script>
 
-<svelte:head><title>Sign in · MapMe</title></svelte:head>
+<svelte:head><title>{t('login.title')} · MapMe</title></svelte:head>
 
 <main class="auth-shell">
   <AtlasPanel />
   <section class="auth-form">
     <div class="inner">
-      <span class="eyebrow">Welcome back</span>
-      <h1>Sign in to your map</h1>
-      <p>Enter your password to access your saved places.</p>
+      <span class="eyebrow">{t('login.eyebrow')}</span>
+      <h1>{t('login.heading')}</h1>
+      <p>{t('login.intro')}</p>
       <form
         method="POST"
         use:enhance={() => {
@@ -27,7 +31,7 @@
           };
         }}
       >
-        <label for="password">Password</label>
+        <label for="password">{t('login.password')}</label>
         <div class="password-field" class:invalid={Boolean(form?.message)}>
           <LockKeyhole size={18} />
           <input
@@ -36,16 +40,20 @@
             type="password"
             required
             autocomplete="current-password"
+            aria-invalid={form?.message ? 'true' : undefined}
+            aria-describedby={form?.message ? 'login-error' : undefined}
           />
         </div>
-        {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+        {#if form?.message}<p class="error" id="login-error" role="alert">{form.message}</p>{/if}
         <button type="submit" disabled={submitting}>
-          Sign in
+          {t('login.submit')}
           {#if submitting}<LoaderCircle class="spin" size={18} />{:else}<ArrowRight
+              class="mirror-rtl"
               size={18}
             />{/if}
         </button>
       </form>
+      <div class="language-choice"><LanguagePicker /></div>
     </div>
   </section>
 </main>
@@ -110,7 +118,9 @@
   }
   .password-field:focus-within {
     border-color: var(--brand-text);
-    box-shadow: 0 0 0 4px var(--focus-ring);
+    box-shadow:
+      0 0 0 1px var(--brand-text),
+      0 0 0 4px var(--focus-ring);
     color: var(--brand-text);
   }
   .password-field.invalid {
@@ -147,13 +157,18 @@
     background: var(--brand-hover);
   }
   button:hover :global(svg) {
-    transform: translateX(2px);
+    translate: calc(2px * var(--direction));
   }
   button :global(svg) {
-    transition: transform 160ms ease;
+    transition: translate 160ms ease;
   }
   button:active {
     transform: scale(0.98);
+  }
+  .language-choice {
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
   }
   .error {
     color: var(--danger);

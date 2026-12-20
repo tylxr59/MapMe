@@ -11,6 +11,7 @@ import { privateConfig } from '#lib/server/config/private.js';
 import { databaseHealth } from '#lib/server/db/driver.js';
 import { storagePaths } from '#lib/server/storage/paths.js';
 import { createBackup } from './create';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 interface RestoreInspection {
   token: string;
@@ -156,7 +157,7 @@ function validateManifest(value: unknown): BackupManifest {
 export async function inspectRestore(archivePath: string): Promise<RestoreInspection> {
   const archiveInfo = await stat(archivePath);
   if (archiveInfo.size > privateConfig.restoreMaxSizeMb * 1024 * 1024) {
-    throw new Error(`Backup exceeds ${privateConfig.restoreMaxSizeMb} MiB`);
+    throw new LocalizedError('error.backupSize', { size: privateConfig.restoreMaxSizeMb });
   }
   const token = randomUUID();
   const stageDirectory = join(storagePaths.backupStaging, `restore-${token}`);
@@ -178,7 +179,7 @@ export async function inspectRestore(archivePath: string): Promise<RestoreInspec
       throw new Error('Backup entries do not match the manifest');
     }
     if (manifest.schemaVersion > databaseHealth().schemaVersion) {
-      throw new Error('This backup was created by a newer, unsupported MapMe schema');
+      throw new LocalizedError('error.backupNewer');
     }
     const databasePath = join(stageDirectory, 'database.sqlite');
     const databaseInfo = await stat(databasePath);
@@ -255,7 +256,7 @@ export async function inspectRestore(archivePath: string): Promise<RestoreInspec
 }
 
 export async function confirmRestore(token: string): Promise<{ rollbackBackup: string }> {
-  if (!/^[a-f0-9-]{36}$/.test(token)) throw new Error('Invalid restore token');
+  if (!/^[a-f0-9-]{36}$/.test(token)) throw new LocalizedError('error.restoreExpired');
   const stageDirectory = join(storagePaths.backupStaging, `restore-${token}`);
   const inspection = JSON.parse(
     await readFile(join(stageDirectory, 'inspection.json'), 'utf8')
@@ -265,7 +266,7 @@ export async function confirmRestore(token: string): Promise<{ rollbackBackup: s
     inspection.stageDirectory !== stageDirectory ||
     new Date(inspection.expiresAt).getTime() < Date.now()
   ) {
-    throw new Error('Restore inspection is invalid or expired');
+    throw new LocalizedError('error.restoreExpired');
   }
   const rollback = await createBackup();
   const marker = {

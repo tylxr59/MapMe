@@ -1,5 +1,7 @@
 import { SaxesParser } from 'saxes';
 import sanitizeHtml from 'sanitize-html';
+import type { Translator } from '#lib/i18n/translator.js';
+import { english } from '#lib/server/i18n.js';
 import type { RawImportCandidate } from './common';
 
 interface Placemark {
@@ -17,7 +19,7 @@ function localName(name: string): string {
   return name.split(':').at(-1)!.toLowerCase();
 }
 
-export function parseKmlImport(content: string): RawImportCandidate[] {
+export function parseKmlImport(content: string, { t }: Translator = english): RawImportCandidate[] {
   if (/<!DOCTYPE|<!ENTITY/i.test(content)) throw new Error('KML DTDs and entities are not allowed');
   const records: RawImportCandidate[] = [];
   const parser = new SaxesParser({ xmlns: false });
@@ -76,7 +78,7 @@ export function parseKmlImport(content: string): RawImportCandidate[] {
       if (name === 'placemark') {
         const coordinate = placemark.coordinates.split(/\s+/)[0]?.split(',') ?? [];
         records.push({
-          sourceLabel: placemark.name || `Placemark ${records.length + 1}`,
+          sourceLabel: placemark.name || t('import.placemark', { number: records.length + 1 }),
           name: placemark.name,
           longitude: coordinate[0],
           latitude: coordinate[1],
@@ -109,7 +111,7 @@ export function parseKmlImport(content: string): RawImportCandidate[] {
               )
               .map(([key, data]) => [`kml.${key}`, data])
           ),
-          warnings: placemark.coordinates ? [] : ['Placemark has no Point coordinates.']
+          warnings: placemark.coordinates ? [] : [t('import.noPoint')]
         });
         placemark = null;
       }

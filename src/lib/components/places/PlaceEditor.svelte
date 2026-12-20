@@ -11,12 +11,17 @@
   import Star from '@lucide/svelte/icons/star';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
+  import { focusOnMount } from '#lib/focus.js';
+  import { requestErrorMessage } from '#lib/request-error.js';
+  import { useI18n } from '#lib/i18n/context.js';
   import type {
     CategoryDTO,
     PlaceDetail,
     PlaceListDTO,
     SafeClientConfig
   } from '#lib/types/index.js';
+
+  const { t } = useI18n();
 
   let {
     place = null,
@@ -59,9 +64,19 @@
   // svelte-ignore state_referenced_locally
   let rating = $state<number>(place?.rating ?? 0);
   let hoverRating = $state(0);
+  let addressInput: HTMLInputElement;
   let saving = $state(false);
 
-  const ratingLabels = ['Not rated', 'Meh', 'Okay', 'Good', 'Great', 'Unforgettable'];
+  let geocodeSearched = $state(false);
+
+  const ratingLabels = [
+    'editor.rating0',
+    'editor.rating1',
+    'editor.rating2',
+    'editor.rating3',
+    'editor.rating4',
+    'editor.rating5'
+  ] as const;
   const linksJson = $derived(
     JSON.stringify(links.filter((link) => link.title.trim() || link.url.trim()))
   );
@@ -100,14 +115,18 @@
     geocodeController = controller;
     geocoding = true;
     geocodeError = '';
+    geocodeSearched = false;
     try {
       const response = await fetch(url, { signal: controller.signal });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? 'Address search failed');
-      if (geocodeController === controller) geocodeResults = result.results;
+      if (!response.ok) throw new Error(result.error ?? t('editor.geocodeFailed'));
+      if (geocodeController === controller) {
+        geocodeResults = result.results;
+        geocodeSearched = true;
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      geocodeError = error instanceof Error ? error.message : 'Address search failed';
+      geocodeError = requestErrorMessage(error, t('editor.geocodeFailed'));
     } finally {
       if (geocodeController === controller) {
         geocodeController = null;
@@ -132,6 +151,8 @@
     address = result.displayName;
     oncoordinates({ latitude, longitude });
     geocodeResults = [];
+    geocodeSearched = false;
+    addressInput.focus();
   }
 
   function addLink() {
@@ -143,10 +164,10 @@
   }
 </script>
 
-<section class="editor" aria-label={place ? 'Edit place' : 'Add a place'}>
+<div class="editor">
   <header>
-    <h2>{place ? 'Edit place' : 'Add a place'}</h2>
-    <button type="button" class="icon-button" onclick={onclose} aria-label="Close">
+    <h2 tabindex="-1" use:focusOnMount>{place ? t('editor.edit') : t('editor.add')}</h2>
+    <button type="button" class="icon-button" onclick={onclose} aria-label={t('common.close')}>
       <X size={18} />
     </button>
   </header>
@@ -178,19 +199,20 @@
     <input type="hidden" name="rating" value={rating || ''} />
     <div class="fields">
       <label class="name-field">
-        <span class="label">Name</span>
+        <span class="label">{t('common.name')}</span>
         <input
           name="name"
           required
           maxlength="200"
           value={place?.name ?? ''}
-          placeholder="What is this place?"
+          placeholder={t('editor.namePlaceholder')}
           autocomplete="off"
+          dir="auto"
         />
       </label>
 
       <fieldset class="group">
-        <legend class="label">Category</legend>
+        <legend class="label">{t('editor.category')}</legend>
         <div class="category-grid">
           {#each categories as category (category.id)}
             <label class="category-option" style:--option={category.color}>
@@ -209,7 +231,7 @@
       </fieldset>
 
       <fieldset class="group">
-        <legend class="label">List</legend>
+        <legend class="label">{t('editor.list')}</legend>
         <div class="segmented">
           {#each lists as list (list.id)}
             <label>
@@ -221,15 +243,16 @@
       </fieldset>
 
       <section class="block">
-        <h3><MapPin size={14} /> Location</h3>
+        <h3><MapPin size={14} /> {t('common.location')}</h3>
         {#if config.geocodingEnabled}
           <div class="geocoder">
             <div class="search-box">
               <Search size={16} />
               <input
                 bind:value={geocodeQuery}
-                placeholder="Search an address or point of interest"
-                aria-label="Find an address or POI"
+                placeholder={t('editor.geocodePlaceholder')}
+                aria-label={t('editor.geocodeLabel')}
+                dir="auto"
                 onkeydown={(event) =>
                   event.key === 'Enter' && (event.preventDefault(), searchAddress())}
               />
@@ -238,18 +261,26 @@
                 onclick={() => searchAddress()}
                 disabled={geocoding || geocodeQuery.trim().length < 3}
               >
-                {#if geocoding}<LoaderCircle class="spin" size={15} />{:else}Search{/if}
+                {#if geocoding}
+                  <LoaderCircle class="spin" size={15} />
+                  <span class="sr-only">{t('editor.geocodeSearching')}</span>
+                {:else}
+                  {t('editor.geocodeSearch')}
+                {/if}
               </button>
             </div>
-            {#if geocodeError}<p class="field-error">{geocodeError}</p>{/if}
+            <p class="sr-only" role="status">
+              {geocodeSearched ? t('editor.geocodeResults', { count: geocodeResults.length }) : ''}
+            </p>
+            {#if geocodeError}<p class="field-error" role="alert">{geocodeError}</p>{/if}
             {#if geocodeResults.length}
               <div class="geocode-results">
                 {#each geocodeResults as result (`${result.latitude},${result.longitude},${result.displayName}`)}
                   <button type="button" onclick={() => chooseGeocode(result)}>
-                    <MapPin size={14} /><span>{result.displayName}</span>
+                    <MapPin size={14} /><span dir="auto">{result.displayName}</span>
                   </button>
                 {/each}
-                <small>Search data © OpenStreetMap contributors</small>
+                <small>{t('editor.geocodeCredit')}</small>
               </div>
             {/if}
           </div>
@@ -257,7 +288,7 @@
 
         <div class="coordinate-grid">
           <label>
-            <span class="label">Latitude</span>
+            <span class="label">{t('editor.latitude')}</span>
             <input
               class="mono"
               name="latitude"
@@ -271,7 +302,7 @@
             />
           </label>
           <label>
-            <span class="label">Longitude</span>
+            <span class="label">{t('editor.longitude')}</span>
             <input
               class="mono"
               name="longitude"
@@ -290,8 +321,8 @@
               class="coordinate-lookup"
               onclick={reverseGeocode}
               disabled={geocoding}
-              title="Look up the address at this point"
-              aria-label="Look up address for these coordinates"
+              title={t('editor.lookup')}
+              aria-label={t('editor.lookup')}
             >
               {#if geocoding}<LoaderCircle class="spin" size={17} />{:else}<LocateFixed
                   size={17}
@@ -301,19 +332,21 @@
         </div>
 
         <label>
-          <span class="label">Address</span>
+          <span class="label">{t('editor.address')}</span>
           <input
             name="address"
             maxlength="500"
+            bind:this={addressInput}
             bind:value={address}
-            placeholder="Optional — or use the lookup above"
+            placeholder={t('editor.addressPlaceholder')}
+            dir="auto"
           />
         </label>
       </section>
 
       <section class="block two-up">
         <div class="rating-field">
-          <span class="label" id="rating-label">Rating</span>
+          <span class="label" id="rating-label">{t('common.rating')}</span>
           <div
             class="stars"
             role="group"
@@ -324,7 +357,7 @@
               <button
                 type="button"
                 class:lit={(hoverRating || rating) >= value}
-                aria-label={`Rate ${value} ${value === 1 ? 'star' : 'stars'}`}
+                aria-label={t('editor.rate', { count: value })}
                 aria-pressed={rating === value}
                 onmouseenter={() => (hoverRating = value)}
                 onclick={() => (rating = rating === value ? 0 : value)}
@@ -333,29 +366,31 @@
               </button>
             {/each}
           </div>
-          <span class="rating-caption">{ratingLabels[hoverRating || rating]}</span>
+          <span class="rating-caption">{t(ratingLabels[hoverRating || rating])}</span>
         </div>
         <label>
-          <span class="label">Date visited</span>
+          <span class="label">{t('editor.dateVisited')}</span>
           <input name="dateVisited" type="date" value={place?.dateVisited ?? ''} />
         </label>
       </section>
 
       <label class="block">
-        <span class="label">Notes</span>
+        <span class="label">{t('common.notes')}</span>
         <textarea
           name="description"
           maxlength="20000"
           rows="4"
-          placeholder="What do you want to remember?">{place?.description ?? ''}</textarea
+          dir="auto"
+          placeholder={t('editor.notesPlaceholder')}>{place?.description ?? ''}</textarea
         >
       </label>
 
       <section class="block links-editor">
         <div class="links-heading">
-          <h3><Link2 size={14} /> Links</h3>
+          <h3><Link2 size={14} /> {t('common.links')}</h3>
           <button type="button" class="text-button" onclick={addLink}>
-            <Plus size={14} /> Add link
+            <Plus size={14} />
+            {t('editor.addLink')}
           </button>
         </div>
         {#each links as link, index (link)}
@@ -363,46 +398,48 @@
             <input
               maxlength="200"
               bind:value={link.title}
-              placeholder="Label (optional)"
-              aria-label={`Link ${index + 1} title`}
+              placeholder={t('editor.linkLabel')}
+              aria-label={t('editor.linkTitle', { number: index + 1 })}
+              dir="auto"
             />
             <input
               type="url"
               maxlength="2048"
               bind:value={link.url}
               placeholder="https://…"
-              aria-label={`Link ${index + 1} URL`}
+              aria-label={t('editor.linkUrl', { number: index + 1 })}
+              dir="ltr"
             />
             <button
               type="button"
               class="remove-link"
               onclick={() => removeLink(index)}
-              aria-label={`Remove link ${index + 1}`}
+              aria-label={t('editor.removeLink', { number: index + 1 })}
             >
               <Trash2 size={15} />
             </button>
           </div>
         {:else}
-          <p class="links-empty">Menus, bookings, trail reports — anything worth a click later.</p>
+          <p class="links-empty">{t('editor.linksEmpty')}</p>
         {/each}
       </section>
 
       <label class="switch block">
         <input type="checkbox" name="isArchived" checked={place?.isArchived} />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span class="switch-copy"><strong>Archived</strong></span>
-        <small>Hide from the map unless you filter for it.</small>
+        <span class="switch-copy"><strong>{t('common.archived')}</strong></span>
+        <small>{t('editor.archivedHint')}</small>
       </label>
     </div>
     <footer>
-      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
+      <button type="button" class="secondary" onclick={onclose}>{t('common.cancel')}</button>
       <button type="submit" class="primary" disabled={saving}>
         {#if saving}<LoaderCircle class="spin" size={17} />{:else}<Check size={17} />{/if}
-        {place ? 'Save changes' : 'Save place'}
+        {place ? t('common.saveChanges') : t('editor.savePlace')}
       </button>
     </footer>
   </form>
-</section>
+</div>
 
 <style>
   .editor {
@@ -428,6 +465,9 @@
     font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.1;
+  }
+  h2:focus {
+    outline: none;
   }
   h3 {
     display: flex;
@@ -508,7 +548,9 @@
   input:focus,
   textarea:focus {
     border-color: var(--brand-text);
-    box-shadow: 0 0 0 4px var(--focus-ring);
+    box-shadow:
+      0 0 0 1px var(--brand-text),
+      0 0 0 4px var(--focus-ring);
   }
   .mono {
     font-family: var(--font-mono);
@@ -593,6 +635,19 @@
   .category-option:has(input:checked) .option-name {
     color: var(--text);
   }
+  @media (forced-colors: active) {
+    .category-option:has(input:checked) {
+      border: 3px solid Highlight;
+    }
+    .segmented input:checked + span,
+    .switch input:checked + .track {
+      background: Highlight;
+      color: HighlightText;
+    }
+    .track {
+      border: 1px solid ButtonText;
+    }
+  }
   .category-option:has(input:focus-visible) {
     outline: 2px solid var(--brand-text);
     outline-offset: 2px;
@@ -654,7 +709,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.75rem 0.25rem;
     border: 1px solid var(--input-border);
     border-radius: var(--radius-sm);
     background: var(--input-bg);
@@ -662,7 +718,9 @@
   }
   .search-box:focus-within {
     border-color: var(--brand-text);
-    box-shadow: 0 0 0 4px var(--focus-ring);
+    box-shadow:
+      0 0 0 1px var(--brand-text),
+      0 0 0 4px var(--focus-ring);
   }
   .search-box input {
     min-height: 2.1rem;
@@ -707,7 +765,7 @@
     color: var(--text);
     font-size: 0.8rem;
     line-height: 1.4;
-    text-align: left;
+    text-align: start;
   }
   .geocode-results button :global(svg) {
     flex: 0 0 auto;
@@ -871,7 +929,7 @@
   .thumb {
     position: absolute;
     top: 0.15rem;
-    left: 0.15rem;
+    inset-inline-start: 0.15rem;
     width: 1.1rem;
     height: 1.1rem;
     border-radius: 50%;
@@ -883,7 +941,7 @@
     background: var(--brand);
   }
   .switch input:checked + .track .thumb {
-    transform: translateX(1rem);
+    transform: translateX(calc(1rem * var(--direction)));
   }
   .switch input:focus-visible + .track {
     outline: 2px solid var(--brand-text);

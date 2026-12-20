@@ -31,6 +31,8 @@ MapMe is a personal place-bookmarking app built around a map. Save restaurants, 
 - **Custom categories and rich entries.** Save coordinates, addresses, visit dates, ratings, notes, links, photos, and Lucide category icons.
 - **Private tiles and optional search.** Proxies and caches OpenStreetMap tiles through your own server, with rate-limited Nominatim address lookup.
 - **Portable data and verified backups.** Import from GeoJSON, CSV, KML, or GPX (including OsmAnd Favorites); export GeoJSON/CSV or create checksummed ZIP backups anytime.
+- **Five languages.** English, 简体中文, हिन्दी, Español, and العربية, chosen from your browser or in Settings. [Add another](docs/translations.md).
+- **Accessible.** Built for keyboards and screen readers, and tested against WCAG 2.2 AA rules with axe.
 - **Flexible access.** Choose a shared password, trusted-proxy auth, or no sign-in on a private network during first-run setup.
 
 ## On mobile

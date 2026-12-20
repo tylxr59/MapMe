@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { privateConfig } from '#lib/server/config/private.js';
 import { storagePaths } from '#lib/server/storage/paths.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 export interface StagedRestoreUpload {
   path: string;
@@ -15,7 +16,7 @@ export interface StagedRestoreUpload {
 }
 
 export function streamRestoreUpload(request: Request): Promise<StagedRestoreUpload> {
-  if (!request.body) return Promise.reject(new Error('Restore upload body is empty'));
+  if (!request.body) return Promise.reject(new LocalizedError('error.backupNone'));
 
   return new Promise((resolve, reject) => {
     let received = false;
@@ -54,7 +55,7 @@ export function streamRestoreUpload(request: Request): Promise<StagedRestoreUplo
       });
       stream.on('limit', () => {
         stream.resume();
-        void fail(new Error(`Backup exceeds ${privateConfig.restoreMaxSizeMb} MiB`));
+        void fail(new LocalizedError('error.backupSize', { size: privateConfig.restoreMaxSizeMb }));
       });
       uploadPromise = pipeline(stream, createWriteStream(staged.path, { mode: 0o600 }));
       uploadPromise.catch(
@@ -68,10 +69,10 @@ export function streamRestoreUpload(request: Request): Promise<StagedRestoreUplo
     );
     busboy.on('finish', async () => {
       if (settled) return;
-      if (!staged || !uploadPromise) return void fail(new Error('No backup file was supplied'));
+      if (!staged || !uploadPromise) return void fail(new LocalizedError('error.backupNone'));
       try {
         await uploadPromise;
-        if (staged.bytes === 0) return void fail(new Error('Backup file is empty'));
+        if (staged.bytes === 0) return void fail(new LocalizedError('error.backupEmpty'));
         settled = true;
         resolve(staged);
       } catch (error) {

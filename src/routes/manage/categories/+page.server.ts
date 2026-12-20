@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { categoryIconSvg, searchCategoryIcons } from '#lib/icons/category-icons.js';
 import { categoryDeleteSchema, categorySchema } from '#lib/schemas/category.js';
 import { listCategories } from '#lib/server/db/queries/categories.js';
+import { errorMessage, localizeDefaultName, storedDefaultName } from '#lib/server/i18n.js';
 import { deleteCategory, saveCategory } from '#lib/server/services/categories.js';
 
 const suggestedIcons = searchCategoryIcons('', 36).map((name) => ({
@@ -10,13 +11,14 @@ const suggestedIcons = searchCategoryIcons('', 36).map((name) => ({
   svg: categoryIconSvg(name)
 }));
 
-export const load: PageServerLoad = () => ({
-  categories: listCategories(),
+export const load: PageServerLoad = ({ locals }) => ({
+  categories: listCategories().map((item) => localizeDefaultName(item, locals.i18n)),
   suggestedIcons
 });
 
 export const actions = {
-  save: async ({ request }) => {
+  save: async ({ request, locals }) => {
+    const { t } = locals.i18n;
     const form = Object.fromEntries(await request.formData());
     if (!form.id && form.sortOrder === undefined) {
       const categories = listCategories();
@@ -28,28 +30,32 @@ export const actions = {
     }
     const parsed = categorySchema.safeParse(form);
     if (!parsed.success)
-      return fail(400, { message: 'Check the category fields.', issues: parsed.error.issues });
+      return fail(400, { message: t('categories.checkFields'), issues: parsed.error.issues });
     try {
-      saveCategory(parsed.data);
+      saveCategory({
+        ...parsed.data,
+        name: storedDefaultName(parsed.data.id, parsed.data.name, locals.i18n)
+      });
       return {
         success: true,
-        message: parsed.data.id ? 'Category changes saved.' : 'Category added.'
+        message: t(parsed.data.id ? 'categories.saved' : 'categories.added')
       };
     } catch (error) {
       return fail(400, {
-        message: error instanceof Error ? error.message : 'Could not save category'
+        message: errorMessage(error, locals.i18n, 'categories.saveFailed')
       });
     }
   },
-  delete: async ({ request }) => {
+  delete: async ({ request, locals }) => {
+    const { t } = locals.i18n;
     const parsed = categoryDeleteSchema.safeParse(Object.fromEntries(await request.formData()));
-    if (!parsed.success) return fail(400, { message: 'Choose a valid replacement category.' });
+    if (!parsed.success) return fail(400, { message: t('categories.chooseReplacement') });
     try {
       deleteCategory(parsed.data.id, parsed.data.replacementId);
-      return { success: true, message: 'Category deleted and its places reassigned.' };
+      return { success: true, message: t('categories.deleted') };
     } catch (error) {
       return fail(400, {
-        message: error instanceof Error ? error.message : 'Could not delete category'
+        message: errorMessage(error, locals.i18n, 'categories.deleteFailed')
       });
     }
   }

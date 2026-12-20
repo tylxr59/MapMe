@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
+  import { useI18n } from '#lib/i18n/context.js';
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
   import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -10,9 +11,17 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
 
+  const { t, number } = useI18n();
   let { data, form } = $props();
   let showCreate = $state(false);
-  const placeLabel = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`;
+  let notice: HTMLDivElement;
+  const focusNotice: SubmitFunction =
+    () =>
+    async ({ update }) => {
+      await update();
+      notice.focus();
+    };
+  const placeLabel = (count: number) => t('common.places', { count });
   const totalPlaces = () =>
     data.lists.reduce(
       (total: number, list: (typeof data.lists)[number]) => total + (list.placeCount ?? 0),
@@ -20,14 +29,22 @@
     );
 </script>
 
-<svelte:head><title>Lists · MapMe</title></svelte:head>
+<svelte:head><title>{t('common.lists')} · MapMe</title></svelte:head>
 
 <div class="page-heading">
-  <h1>Lists</h1>
+  <h1>{t('common.lists')}</h1>
   <div class="heading-actions">
-    <div class="overview" aria-label="List overview">
-      <div><strong>{data.lists.length}</strong><span>lists</span></div>
-      <div><strong>{totalPlaces()}</strong><span>places</span></div>
+    <div class="overview" role="group" aria-label={t('lists.overview')}>
+      <div>
+        <strong>{number(data.lists.length)}</strong><span>
+          {t('lists.countLabel', { count: data.lists.length })}
+        </span>
+      </div>
+      <div>
+        <strong>{number(totalPlaces())}</strong><span>
+          {t('categories.placesLabel', { count: totalPlaces() })}
+        </span>
+      </div>
     </div>
     <button
       class="primary-button"
@@ -36,48 +53,58 @@
       aria-controls="new-list"
       onclick={() => (showCreate = !showCreate)}
     >
-      {#if showCreate}<X size={17} /> Close{:else}<Plus size={17} /> Add list{/if}
+      {#if showCreate}<X size={17} /> {t('common.close')}{:else}<Plus size={17} />
+        {t('lists.add')}{/if}
     </button>
   </div>
 </div>
 
-{#if form?.message}
-  <div class:success={form.success} class:alert={!form.success} class="notice" role="status">
-    {#if form.success}<CheckCircle2 size={18} />{:else}<AlertTriangle size={18} />{/if}
-    <span>{form.message}</span>
-  </div>
-{/if}
+<!-- Focused after a delete, because the button that had focus is gone by then. -->
+<div bind:this={notice} class="notice-region" role="status" tabindex="-1">
+  {#if form?.message}
+    <div class:success={form.success} class:alert={!form.success} class="notice">
+      {#if form.success}<CheckCircle2 size={18} />{:else}<AlertTriangle size={18} />{/if}
+      <span>{form.message}</span>
+    </div>
+  {/if}
+</div>
 
 {#if showCreate}
-  <section class="create-card" id="new-list">
+  <section class="create-card" id="new-list" aria-label={t('lists.add')}>
     <div class="list-symbol"><ListChecks size={21} /></div>
     <form method="POST" action="?/save" use:enhance class="create-form">
       <label>
-        <span>Name</span>
-        <input name="name" required maxlength="80" placeholder="e.g. Honeymoon options" />
+        <span>{t('common.name')}</span>
+        <input
+          name="name"
+          required
+          maxlength="80"
+          placeholder={t('lists.namePlaceholder')}
+          dir="auto"
+        />
       </label>
-      <button type="submit" class="primary-button"><Plus size={17} /> Add list</button>
+      <button type="submit" class="primary-button"><Plus size={17} /> {t('lists.add')}</button>
     </form>
   </section>
 {/if}
 
-<div class="section-heading"><h2>Your lists</h2></div>
+<div class="section-heading"><h2 id="lists-heading">{t('lists.yours')}</h2></div>
 
-<section class="list-grid" aria-label="Your lists">
+<section class="list-grid" aria-labelledby="lists-heading">
   {#each data.lists as list (list.id)}
     <details class="list-card">
       <summary>
         <span class="list-symbol"><ListChecks size={19} /></span>
         <span class="list-summary">
           <span class="list-name">
-            {list.name}
+            <bdi>{list.name}</bdi>
             {#if list.isSystem}
-              <span class="system-badge"><LockKeyhole size={11} /> Default</span>
+              <span class="system-badge"><LockKeyhole size={11} /> {t('common.default')}</span>
             {/if}
           </span>
           <span class="list-meta">{placeLabel(list.placeCount ?? 0)}</span>
         </span>
-        <span class="edit-affordance">Edit <ChevronDown size={16} /></span>
+        <span class="edit-affordance">{t('common.edit')} <ChevronDown size={16} /></span>
       </summary>
 
       <div class="editor">
@@ -85,27 +112,30 @@
           <input type="hidden" name="id" value={list.id} />
           <input type="hidden" name="sortOrder" value={list.sortOrder} />
           <label>
-            <span>Name</span>
-            <input name="name" value={list.name} required maxlength="80" />
+            <span>{t('common.name')}</span>
+            <input name="name" value={list.name} required maxlength="80" dir="auto" />
           </label>
-          <button type="submit" class="primary-button"><Save size={16} /> Save changes</button>
+          <button type="submit" class="primary-button">
+            <Save size={16} />
+            {t('common.saveChanges')}
+          </button>
         </form>
 
         <div class="editor-footer">
           {#if list.isSystem}
             <p class="system-note">
               <LockKeyhole size={15} />
-              New and imported places fall back to this list. You can rename it, but it can’t be deleted.
+              {t('lists.systemNote')}
             </p>
           {:else}
             <details class="danger-disclosure">
-              <summary><Trash2 size={15} /> Delete list</summary>
+              <summary><Trash2 size={15} /> {t('lists.delete')}</summary>
               <div class="danger-content">
-                <p>{placeLabel(list.placeCount ?? 0)} will be moved before this list is deleted.</p>
-                <form method="POST" action="?/delete" use:enhance>
+                <p>{t('lists.moveNote', { count: list.placeCount ?? 0 })}</p>
+                <form method="POST" action="?/delete" use:enhance={focusNotice}>
                   <input type="hidden" name="id" value={list.id} />
                   <label>
-                    <span>Move places to</span>
+                    <span>{t('lists.moveTo')}</span>
                     <select name="replacementId" required>
                       {#each data.lists.filter((item) => item.id !== list.id) as replacement (replacement.id)}
                         <option value={replacement.id}>{replacement.name}</option>
@@ -113,7 +143,8 @@
                     </select>
                   </label>
                   <button type="submit" class="delete-button">
-                    <Trash2 size={15} /> Delete {list.name}
+                    <Trash2 size={15} />
+                    {t('categories.deleteNamed', { name: list.name })}
                   </button>
                 </form>
               </div>
@@ -340,8 +371,8 @@
     min-height: 2.55rem;
     border-radius: 0.6rem;
     padding: 0.6rem 0.8rem;
-    background: var(--danger-text);
-    color: white;
+    background: var(--danger);
+    color: var(--on-danger);
   }
   @media (max-width: 650px) {
     .page-heading,

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { privateConfig } from '#lib/server/config/private.js';
 import { storagePaths } from './paths';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 export interface StagedUpload {
   path: string;
@@ -33,7 +34,7 @@ function safeOriginalName(value = ''): string {
 }
 
 export function streamSinglePhoto(request: Request): Promise<StagedUpload> {
-  if (!request.body) return Promise.reject(new Error('Upload body is empty'));
+  if (!request.body) return Promise.reject(new LocalizedError('error.photoNone'));
   return new Promise((resolve, reject) => {
     let received = false;
     let resolved = false;
@@ -74,7 +75,7 @@ export function streamSinglePhoto(request: Request): Promise<StagedUpload> {
           hash.update(chunk);
         }
       });
-      stream.on('limit', () => void fail(new Error('Photo exceeds the configured size limit')));
+      stream.on('limit', () => void fail(new LocalizedError('error.photoSize')));
       uploadPromise = pipeline(stream, createWriteStream(path, { mode: 0o600 })).then(() => {
         if (staged) staged.sha256 = hash.digest('hex');
       });
@@ -86,10 +87,10 @@ export function streamSinglePhoto(request: Request): Promise<StagedUpload> {
     );
     busboy.on('finish', async () => {
       if (resolved) return;
-      if (!staged || !uploadPromise) return void fail(new Error('No photo file was supplied'));
+      if (!staged || !uploadPromise) return void fail(new LocalizedError('error.photoNone'));
       try {
         await uploadPromise;
-        if (staged.bytes === 0) return void fail(new Error('Photo is empty'));
+        if (staged.bytes === 0) return void fail(new LocalizedError('error.photoEmpty'));
         resolved = true;
         resolve(staged);
       } catch (error) {

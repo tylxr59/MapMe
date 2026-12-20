@@ -17,8 +17,13 @@
   import Star from '@lucide/svelte/icons/star';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
+  import { focusOnMount } from '#lib/focus.js';
+  import { requestErrorMessage } from '#lib/request-error.js';
+  import { useI18n } from '#lib/i18n/context.js';
   import type { PlaceDetail } from '#lib/types/index.js';
+
+  const { t, number, date } = useI18n();
 
   let {
     place,
@@ -37,20 +42,18 @@
   let deleting = $state(false);
   let favoriteBusy = $state(false);
   let uploadInput: HTMLInputElement;
+  let addPhotoButton: HTMLButtonElement;
+  let deleteButton: HTMLButtonElement;
   let photoMessage = $state('');
+  let actionMessage = $state('');
+  /** Read out by screen readers for changes that are otherwise only visible. */
+  let announcement = $state('');
   let uploading = $state(false);
   let copiedCoordinates = $state<string | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   const coordinateText = $derived(`${place.latitude.toFixed(6)}, ${place.longitude.toFixed(6)}`);
   const cover = $derived(place.attachments[0] ?? null);
-  const dateFormat = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
-  const visited = $derived(
-    place.dateVisited ? dateFormat.format(new Date(`${place.dateVisited}T12:00:00`)) : null
-  );
+  const visited = $derived(place.dateVisited ? date(`${place.dateVisited}T12:00:00`) : null);
 
   function hostname(url: string) {
     try {
@@ -91,33 +94,51 @@
       }
 
       copiedCoordinates = coordinateText;
+      actionMessage = '';
+      announcement = t('details.copied');
       clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => (copiedCoordinates = null), 2000);
+      copyTimer = setTimeout(() => {
+        copiedCoordinates = null;
+        announcement = '';
+      }, 2000);
     } catch {
       copiedCoordinates = null;
+      actionMessage = t('details.copyFailed');
     }
   }
 
   async function deletePlace() {
     if (!deleting) {
       deleting = true;
+      announcement = t('details.confirmDeleteHint', { name: place.name });
       return;
     }
+    actionMessage = '';
     const body = new FormData();
     body.set('id', place.id);
-    const response = await fetch('?/deletePlace', { method: 'POST', body });
-    if (response.ok) ondeleted();
+    const response = await fetch('?/deletePlace', { method: 'POST', body }).catch(() => null);
+    if (response?.ok) ondeleted();
+    else actionMessage = t('details.deleteFailed');
+  }
+
+  async function cancelDelete() {
+    deleting = false;
+    announcement = '';
+    await tick();
+    deleteButton.focus();
   }
 
   async function toggleFavorite() {
     if (favoriteBusy) return;
     favoriteBusy = true;
+    actionMessage = '';
     try {
       const body = new FormData();
       body.set('id', place.id);
       body.set('isFavorite', String(!place.isFavorite));
-      const response = await fetch('?/favoritePlace', { method: 'POST', body });
-      if (response.ok) await onchanged();
+      const response = await fetch('?/favoritePlace', { method: 'POST', body }).catch(() => null);
+      if (response?.ok) await onchanged();
+      else actionMessage = t('details.favoriteFailed');
     } finally {
       favoriteBusy = false;
     }
@@ -128,6 +149,8 @@
     if (!files?.length) return;
     uploading = true;
     photoMessage = '';
+    announcement = t('details.uploading');
+    let added = 0;
     try {
       for (const file of files) {
         const body = new FormData();
@@ -137,21 +160,30 @@
           body
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? 'Photo upload failed');
+        if (!response.ok) throw new Error(result.error ?? t('details.uploadFailed'));
+        added += 1;
       }
-      onchanged();
     } catch (error) {
-      photoMessage = error instanceof Error ? error.message : 'Photo upload failed';
+      photoMessage = requestErrorMessage(error, t('details.uploadFailed'));
     } finally {
       uploading = false;
       uploadInput.value = '';
+      announcement = added ? t('details.photosAdded', { count: added }) : '';
     }
+    if (added) await onchanged();
   }
 
   async function removePhoto(id: string) {
-    const response = await fetch(`/api/attachments/${id}`, { method: 'DELETE' });
-    if (response.ok) onchanged();
-    else photoMessage = 'Could not remove the photo.';
+    photoMessage = '';
+    const response = await fetch(`/api/attachments/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (!response?.ok) {
+      photoMessage = t('details.removeFailed');
+      return;
+    }
+    announcement = t('details.photoRemoved');
+    // The button that had focus disappears with its photo.
+    addPhotoButton.focus();
+    await onchanged();
   }
 
   function sendToMaps() {
@@ -165,6 +197,7 @@
 </script>
 
 <article class="details" style:--category={place.category.color}>
+  <p class="sr-only" role="status">{announcement}</p>
   <header class="hero" class:has-cover={Boolean(cover)}>
     <div class="hero-art">
       {#if cover}
@@ -172,7 +205,7 @@
       {/if}
     </div>
     <span class="category-badge"><CategoryIcon category={place.category} /></span>
-    <button type="button" onclick={onclose} class="close" aria-label="Close details">
+    <button type="button" onclick={onclose} class="close" aria-label={t('details.close')}>
       <X size={18} />
     </button>
   </header>
@@ -183,10 +216,10 @@
         {place.category.name} <span aria-hidden="true">·</span>
         {place.list.name}
       </span>
-      <h2 title={place.name}>{place.name}</h2>
+      <h2 title={place.name} dir="auto" tabindex="-1" use:focusOnMount>{place.name}</h2>
       <div class="facts">
         {#if place.rating}
-          <span class="stars" aria-label={`${place.rating} out of 5 stars`}>
+          <span class="stars" role="img" aria-label={t('common.stars', { count: place.rating })}>
             {#each [1, 2, 3, 4, 5] as value (value)}
               <Star
                 size={14}
@@ -196,29 +229,34 @@
             {/each}
           </span>
         {/if}
-        {#if visited}<span><CalendarDays size={14} /> Visited {visited}</span>{/if}
-        {#if place.isArchived}<span class="archived"><Archive size={14} /> Archived</span>{/if}
+        {#if visited}<span>
+            <CalendarDays size={14} />
+            {t('details.visited', { date: visited })}
+          </span>{/if}
+        {#if place.isArchived}<span class="archived">
+            <Archive size={14} />
+            {t('common.archived')}
+          </span>{/if}
       </div>
     </div>
 
     <div class="actions">
       <button type="button" class="action primary" onclick={sendToMaps}>
         <span class="action-icon"><Navigation size={18} /></span>
-        <span>Directions</span>
+        <span>{t('details.directions')}</span>
       </button>
       <button
         type="button"
         class="action favorite"
         class:active={place.isFavorite}
         aria-pressed={place.isFavorite}
-        aria-label={place.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
         onclick={toggleFavorite}
-        disabled={favoriteBusy}
+        aria-disabled={favoriteBusy}
       >
         <span class="action-icon">
           <Heart size={18} fill={place.isFavorite ? 'currentColor' : 'none'} />
         </span>
-        <span>{place.isFavorite ? 'Favorited' : 'Favorite'}</span>
+        <span>{t('common.favorite')}</span>
       </button>
       <button type="button" class="action" onclick={copyCoords}>
         <span class="action-icon">
@@ -226,39 +264,48 @@
               size={18}
             />{/if}
         </span>
-        <span>{copiedCoordinates === coordinateText ? 'Copied' : 'Copy coords'}</span>
+        <span>
+          {copiedCoordinates === coordinateText
+            ? t('details.copied')
+            : t('details.copyCoordinates')}
+        </span>
       </button>
-      <button type="button" class="action" onclick={onedit} aria-label="Edit place">
+      <button type="button" class="action" onclick={onedit} aria-label={t('details.editPlace')}>
         <span class="action-icon"><PenLine size={18} /></span>
-        <span>Edit</span>
+        <span aria-hidden="true">{t('common.edit')}</span>
       </button>
     </div>
 
+    {#if actionMessage}<p class="action-error" role="alert">{actionMessage}</p>{/if}
+
     <section class="section">
-      <h3><MapPin size={14} /> Location</h3>
+      <h3><MapPin size={14} /> {t('common.location')}</h3>
       <div class="location">
-        {#if place.address}<p class="address">{place.address}</p>{/if}
-        <p class="coordinates">{coordinateText}</p>
+        {#if place.address}<p class="address" dir="auto">{place.address}</p>{/if}
+        <p class="coordinates"><bdi dir="ltr">{coordinateText}</bdi></p>
       </div>
     </section>
 
     {#if place.description}
       <section class="section">
-        <h3><NotebookPen size={14} /> Notes</h3>
-        <p class="notes">{place.description}</p>
+        <h3><NotebookPen size={14} /> {t('common.notes')}</h3>
+        <p class="notes" dir="auto">{place.description}</p>
       </section>
     {/if}
 
     {#if place.links.length}
       <section class="section">
-        <h3><Link2 size={14} /> Links</h3>
+        <h3><Link2 size={14} /> {t('common.links')}</h3>
         <div class="link-list">
           {#each place.links as link (link.id)}
             <a href={link.url} target="_blank" rel="noreferrer noopener">
-              <span class="favicon">{hostname(link.url).charAt(0).toUpperCase()}</span>
+              <span class="favicon" aria-hidden="true">
+                {hostname(link.url).charAt(0).toUpperCase()}
+              </span>
               <span class="link-copy">
-                <strong>{link.title || hostname(link.url)}</strong>
-                <small>{hostname(link.url)}</small>
+                <strong dir="auto">{link.title || hostname(link.url)}</strong>
+                <small><bdi dir="ltr">{hostname(link.url)}</bdi></small>
+                <span class="sr-only">{t('common.opensInNewTab')}</span>
               </span>
               <ExternalLink size={15} />
             </a>
@@ -269,12 +316,14 @@
 
     <section class="section">
       <div class="section-row">
-        <h3><Camera size={14} /> Photos</h3>
-        {#if place.attachments.length}<span class="muted">{place.attachments.length}</span>{/if}
+        <h3><Camera size={14} /> {t('details.photos')}</h3>
+        {#if place.attachments.length}<span class="muted">
+            {number(place.attachments.length)}
+          </span>{/if}
       </div>
       <input
         bind:this={uploadInput}
-        class="sr-only"
+        hidden
         id="photo-upload"
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -283,17 +332,24 @@
       />
       {#if photoMessage}<p class="photo-error" role="alert">{photoMessage}</p>{/if}
       <div class="photos">
-        {#each place.attachments as photo (photo.id)}
+        {#each place.attachments as photo, index (photo.id)}
           <figure>
-            <img src={photo.thumbnailUrl} alt={photo.originalName} loading="lazy" />
+            <img
+              src={photo.thumbnailUrl}
+              alt={t('details.photoAlt', { number: index + 1, name: place.name })}
+              loading="lazy"
+            />
             <figcaption>
-              <a href={photo.originalUrl} aria-label={`Download ${photo.originalName}`}>
+              <a
+                href={photo.originalUrl}
+                aria-label={t('details.downloadFile', { name: photo.originalName })}
+              >
                 <Download size={14} />
               </a>
               <button
                 type="button"
                 onclick={() => removePhoto(photo.id)}
-                aria-label={`Delete ${photo.originalName}`}
+                aria-label={t('details.deleteFile', { name: photo.originalName })}
               >
                 <Trash2 size={14} />
               </button>
@@ -301,19 +357,20 @@
           </figure>
         {/each}
         <button
+          bind:this={addPhotoButton}
           type="button"
           class="add-photo"
           class:solo={!place.attachments.length}
-          onclick={() => uploadInput.click()}
-          disabled={uploading}
+          onclick={() => !uploading && uploadInput.click()}
+          aria-disabled={uploading}
         >
           <ImagePlus size={20} />
           <span>
             {uploading
-              ? 'Uploading…'
+              ? t('details.uploading')
               : place.attachments.length
-                ? 'Add photos'
-                : 'Add a photo to remember this place'}
+                ? t('details.addPhotos')
+                : t('details.addFirstPhoto')}
           </span>
         </button>
       </div>
@@ -321,16 +378,22 @@
 
     <footer>
       <div class="timestamps">
-        <span>Added {new Date(place.createdAt).toLocaleDateString()}</span>
-        <span>Updated {new Date(place.updatedAt).toLocaleDateString()}</span>
+        <span>{t('details.added', { date: date(place.createdAt) })}</span>
+        <span>{t('details.updated', { date: date(place.updatedAt) })}</span>
       </div>
       <div class="danger-zone">
         {#if deleting}
-          <button type="button" class="ghost" onclick={() => (deleting = false)}>Cancel</button>
+          <button type="button" class="ghost" onclick={cancelDelete}>{t('common.cancel')}</button>
         {/if}
-        <button type="button" class="delete" class:confirm={deleting} onclick={deletePlace}>
+        <button
+          bind:this={deleteButton}
+          type="button"
+          class="delete"
+          class:confirm={deleting}
+          onclick={deletePlace}
+        >
           <Trash2 size={15} />
-          {deleting ? 'Confirm delete' : 'Delete'}
+          {deleting ? t('details.confirmDelete') : t('common.delete')}
         </button>
       </div>
     </footer>
@@ -387,7 +450,7 @@
   .category-badge {
     position: absolute;
     z-index: 1;
-    left: 1.25rem;
+    inset-inline-start: 1.25rem;
     bottom: -1.4rem;
     width: 3.4rem;
     height: 3.4rem;
@@ -407,7 +470,7 @@
     position: absolute;
     z-index: 2;
     top: 0.85rem;
-    right: 0.85rem;
+    inset-inline-end: 0.85rem;
     width: 2.2rem;
     height: 2.2rem;
     display: grid;
@@ -440,7 +503,8 @@
     padding-top: 2.1rem;
   }
   .eyebrow {
-    color: color-mix(in srgb, var(--category) 70%, var(--text));
+    /* Mostly text color, so any category color stays readable. */
+    color: color-mix(in srgb, var(--category) 35%, var(--text));
     font-size: 0.9rem;
     font-weight: 620;
   }
@@ -536,7 +600,7 @@
     box-shadow: 0 8px 18px -8px var(--brand);
   }
   .action.favorite.active {
-    color: var(--favorite);
+    color: var(--favorite-text);
   }
   .action.favorite.active .action-icon {
     border-color: transparent;
@@ -544,9 +608,15 @@
     color: var(--favorite);
     animation: pop 360ms var(--ease-spring);
   }
-  .action:disabled {
+  .action[aria-disabled='true'] {
     opacity: 0.6;
     cursor: wait;
+  }
+
+  @media (hover: none) {
+    figcaption {
+      opacity: 1;
+    }
   }
 
   /* Sections ---------------------------------------------------------------------------- */
@@ -558,6 +628,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+  h2:focus {
+    outline: none;
   }
   h3 {
     display: flex;
@@ -595,8 +668,9 @@
   }
   .notes {
     margin: 0;
-    padding: 0.1rem 0 0.1rem 1rem;
-    border-left: 3px solid color-mix(in srgb, var(--category) 60%, var(--line));
+    padding-block: 0.1rem;
+    padding-inline-start: 1rem;
+    border-inline-start: 3px solid color-mix(in srgb, var(--category) 60%, var(--line));
     color: var(--text);
     font-size: 0.95rem;
     line-height: 1.55;
@@ -611,7 +685,8 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.55rem 0.8rem 0.55rem 0.55rem;
+    padding-block: 0.55rem;
+    padding-inline: 0.55rem 0.8rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
@@ -623,7 +698,7 @@
   }
   .link-list a:hover {
     border-color: var(--line-strong);
-    transform: translateX(2px);
+    transform: translateX(calc(2px * var(--direction)));
     color: var(--text);
   }
   .favicon {
@@ -680,7 +755,7 @@
   }
   figcaption {
     position: absolute;
-    right: 0.3rem;
+    inset-inline-end: 0.3rem;
     bottom: 0.3rem;
     display: flex;
     gap: 0.2rem;
@@ -734,6 +809,7 @@
     background: var(--surface-raised);
     color: var(--brand-text);
   }
+  .action-error,
   .photo-error {
     margin: 0;
     color: var(--danger);
@@ -787,7 +863,7 @@
   }
   .delete.confirm {
     background: var(--danger) !important;
-    color: white;
+    color: var(--on-danger);
   }
 
   @keyframes pop {

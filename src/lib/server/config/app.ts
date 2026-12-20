@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import ipaddr from 'ipaddr.js';
 import { getDatabase, registerDatabaseCloseHook } from '#lib/server/db/driver.js';
+import { localizedIssue } from '#lib/schemas/common.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 import { privateConfig } from './private';
 
 const SETTINGS_KEY = 'app_configuration';
@@ -27,7 +29,10 @@ export const appConfigSchema = z
             !url.hash
           );
         },
-        { message: 'Public address must contain only a scheme, host, and optional port' }
+        localizedIssue(
+          'Public address must contain only a scheme, host, and optional port',
+          'error.originFormat'
+        )
       ),
     authMode: z.enum(['none', 'password', 'proxy']),
     passwordHash: z.string(),
@@ -43,7 +48,7 @@ export const appConfigSchema = z
               return false;
             }
           },
-          { message: 'Enter valid CIDR networks, such as 172.18.0.0/16' }
+          localizedIssue('Enter valid CIDR networks, such as 172.18.0.0/16', 'error.cidr')
         )
       )
       .max(50)
@@ -53,14 +58,14 @@ export const appConfigSchema = z
       context.addIssue({
         code: 'custom',
         path: ['passwordHash'],
-        message: 'A valid password is required'
+        ...localizedIssue('A valid password is required', 'error.passwordInvalid')
       });
     }
     if (value.authMode === 'proxy' && value.proxyTrustedCidrs.length === 0) {
       context.addIssue({
         code: 'custom',
         path: ['proxyTrustedCidrs'],
-        message: 'At least one trusted proxy network is required'
+        ...localizedIssue('At least one trusted proxy network is required', 'error.cidrRequired')
       });
     }
   });
@@ -147,7 +152,7 @@ export function completeSetup(config: AppConfig): AppConfig {
       .prepare('INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)')
       .run(SETTINGS_KEY, JSON.stringify(normalized), new Date().toISOString());
   } catch {
-    throw new Error('MapMe setup was already completed in another request');
+    throw new LocalizedError('error.setupComplete');
   }
   cachedConfig = normalized;
   return normalized;

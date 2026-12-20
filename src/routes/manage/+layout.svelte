@@ -6,41 +6,63 @@
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import Shapes from '@lucide/svelte/icons/shapes';
   import BrandMark from '#lib/components/brand/BrandMark.svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
   let { children } = $props();
 
-  const sections = [
-    { href: '/manage/general', label: 'General', hint: 'Address & access', icon: Settings2 },
-    { href: '/manage/categories', label: 'Categories', hint: 'Icons & colors', icon: Shapes },
-    { href: '/manage/lists', label: 'Lists', hint: 'Group your places', icon: ListChecks },
-    { href: '/manage/data', label: 'Data', hint: 'Import, export, backup', icon: Database }
-  ];
+  const sections = $derived([
+    {
+      href: '/manage/general',
+      label: t('manage.general'),
+      hint: t('manage.generalHint'),
+      icon: Settings2
+    },
+    {
+      href: '/manage/categories',
+      label: t('common.categories'),
+      hint: t('manage.categoriesHint'),
+      icon: Shapes
+    },
+    {
+      href: '/manage/lists',
+      label: t('common.lists'),
+      hint: t('manage.listsHint'),
+      icon: ListChecks
+    },
+    { href: '/manage/data', label: t('manage.data'), hint: t('manage.dataHint'), icon: Database }
+  ]);
 
   function scrollNavigation(event: WheelEvent) {
     const navigation = event.currentTarget as HTMLElement;
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
 
+    // Right-to-left pages scroll from 0 towards negative values.
+    const direction = getComputedStyle(navigation).direction === 'rtl' ? -1 : 1;
     const maximum = navigation.scrollWidth - navigation.clientWidth;
-    const next = Math.max(0, Math.min(maximum, navigation.scrollLeft + event.deltaY));
-    if (next === navigation.scrollLeft) return;
+    const current = navigation.scrollLeft * direction;
+    const next = Math.max(0, Math.min(maximum, current + event.deltaY));
+    if (next === current) return;
 
     event.preventDefault();
-    navigation.scrollLeft = next;
+    navigation.scrollLeft = next * direction;
   }
 </script>
 
 <div class="manage-shell">
+  <a class="skip-link" href="#content">{t('common.skipToContent')}</a>
   <header class="rail">
     <div class="rail-top">
-      <a href="/" class="back" aria-label="Back to map" title="Back to map">
-        <ArrowLeft size={19} />
+      <a href="/" class="back" aria-label={t('manage.back')} title={t('manage.back')}>
+        <ArrowLeft class="mirror-rtl" size={19} />
       </a>
-      <a href="/" class="brand" tabindex="-1">
+      <a href="/" class="brand" tabindex="-1" aria-hidden="true">
         <BrandMark size={30} />
         <span class="wordmark">MapMe</span>
       </a>
     </div>
-    <span class="rail-label">Settings</span>
-    <nav onwheel={scrollNavigation}>
+    <span class="rail-label" aria-hidden="true">{t('common.settings')}</span>
+    <nav aria-label={t('common.settings')} onwheel={scrollNavigation}>
       {#each sections as section (section.href)}
         {@const Icon = section.icon}
         <a
@@ -56,7 +78,7 @@
       {/each}
     </nav>
   </header>
-  <main>{@render children()}</main>
+  <main id="content" tabindex="-1">{@render children()}</main>
 </div>
 
 <style>
@@ -74,7 +96,7 @@
     flex-direction: column;
     gap: 0.4rem;
     padding: 1rem 0.85rem;
-    border-right: 1px solid var(--line);
+    border-inline-end: 1px solid var(--line);
     background: var(--cream);
   }
   .rail-top {
@@ -182,6 +204,9 @@
     padding: 3rem 0 5rem;
     animation: page-in 320ms var(--ease-out);
   }
+  main:focus {
+    outline: none;
+  }
   /* Shared typography for every settings page. */
   main :global(h1) {
     margin: 0;
@@ -217,7 +242,7 @@
       align-items: center;
       gap: 0.5rem;
       padding: 0.55rem 0.75rem;
-      border-right: 0;
+      border-inline-end: 0;
       border-bottom: 1px solid var(--line);
       background: var(--header-translucent);
       backdrop-filter: blur(12px) saturate(1.4);
@@ -237,7 +262,8 @@
     }
     nav a {
       gap: 0.45rem;
-      padding: 0.4rem 0.75rem 0.4rem 0.4rem;
+      padding-block: 0.4rem;
+      padding-inline: 0.4rem 0.75rem;
       border-radius: 999px;
     }
     .nav-icon {

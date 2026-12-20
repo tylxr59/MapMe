@@ -3,6 +3,9 @@
   import Mountain from '@lucide/svelte/icons/mountain';
   import Utensils from '@lucide/svelte/icons/utensils';
   import BrandMark from './BrandMark.svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
 
   const pins = [
     { x: 24, y: 43, color: '#e76846', icon: Utensils },
@@ -43,7 +46,7 @@
     </span>
   {/each}
   <span class="brand"><BrandMark size={38} />MapMe</span>
-  <p class="tagline">Your favorite places,<br />all on one map.</p>
+  <p class="tagline">{t('brand.tagline')}</p>
 </aside>
 
 <style>
@@ -94,6 +97,7 @@
   }
   .tagline {
     margin: 0;
+    white-space: pre-line;
     font-weight: 680;
     font-size: clamp(2rem, 3.35vw, 3.75rem);
     line-height: 1.08;

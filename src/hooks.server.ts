@@ -7,6 +7,8 @@ import { getDatabase } from '#lib/server/db/driver.js';
 import { initializeStorage, cleanupStaging } from '#lib/server/storage/paths.js';
 import { SESSION_COOKIE, validateSession } from '#lib/server/auth/sessions.js';
 import { proxyIdentity } from '#lib/server/auth/proxy.js';
+import { htmlLang, isLocale, LOCALE_COOKIE, locales, negotiateLocale } from '#lib/i18n/locales.js';
+import { getTranslator } from '#lib/server/i18n.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const FORM_CONTENT_TYPES = new Set([
@@ -45,6 +47,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.authenticated = false;
   event.locals.identity = null;
   event.locals.sessionToken = null;
+  const savedLocale = event.cookies.get(LOCALE_COOKIE);
+  event.locals.localePreference = isLocale(savedLocale) ? savedLocale : null;
+  const locale =
+    event.locals.localePreference ?? negotiateLocale(event.request.headers.get('accept-language'));
+  event.locals.i18n = getTranslator(locale);
   const appConfig = getAppConfig();
   const requestMethod = event.request.method.toUpperCase();
   const contentType = event.request.headers.get('content-type')?.split(';', 1)[0]?.trim() ?? '';
@@ -69,7 +76,10 @@ export const handle: Handle = async ({ event, resolve }) => {
       !event.url.pathname.startsWith('/icons/')
     ) {
       if (event.url.pathname.startsWith('/api/')) {
-        return Response.json({ error: 'First-run setup is required' }, { status: 503 });
+        return Response.json(
+          { error: event.locals.i18n.t('error.setupRequired') },
+          { status: 503 }
+        );
       }
       throw redirect(303, '/setup');
     }
@@ -106,7 +116,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   if (appConfig && !event.locals.authenticated && !isPublicPath(event.url.pathname)) {
     if (event.url.pathname.startsWith('/api/')) {
-      return Response.json({ error: 'Authentication required' }, { status: 401 });
+      return Response.json({ error: event.locals.i18n.t('error.authentication') }, { status: 401 });
     }
     throw redirect(
       303,
@@ -117,7 +127,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (appConfig && event.locals.authenticated && event.url.pathname === '/login')
     throw redirect(303, '/');
 
-  const response = await resolve(event);
+  const response = await resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html.replace('%mapme.lang%', htmlLang(locale)).replace('%mapme.dir%', locales[locale].dir)
+  });
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

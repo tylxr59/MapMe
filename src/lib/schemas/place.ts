@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkboxSchema, dateSchema, nullableText, uuidSchema } from './common';
+import { checkboxSchema, dateSchema, localizedIssue, nullableText, uuidSchema } from './common';
 
 const finiteCoordinate = z.coerce.number().finite();
 
@@ -10,14 +10,17 @@ export const placeLinkInputSchema = z.object({
     .trim()
     .min(1, 'Link URL is required')
     .max(2048)
-    .refine((value) => {
-      try {
-        const url = new URL(value);
-        return url.protocol === 'http:' || url.protocol === 'https:';
-      } catch {
-        return false;
-      }
-    }, 'Link must be a valid HTTP or HTTPS URL')
+    .refine(
+      (value) => {
+        try {
+          const url = new URL(value);
+          return url.protocol === 'http:' || url.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      localizedIssue('Link must be a valid HTTP or HTTPS URL', 'issue.url')
+    )
 });
 
 const placeLinksSchema = z.preprocess((value) => {

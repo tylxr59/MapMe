@@ -4,7 +4,10 @@
   import Camera from '@lucide/svelte/icons/camera';
   import Heart from '@lucide/svelte/icons/heart';
   import Star from '@lucide/svelte/icons/star';
+  import { useI18n } from '#lib/i18n/context.js';
   import type { CategoryDTO, CompactPlaceSummary, PlaceListDTO } from '#lib/types/index.js';
+
+  const { t, number } = useI18n();
 
   let {
     place,
@@ -35,21 +38,32 @@
 >
   <span class="category-tile" aria-hidden="true"><CategoryIcon {category} sprite /></span>
   <span class="copy">
-    <strong>{place.name}</strong>
-    <span class="address">{place.address || category.name}</span>
+    <strong dir="auto">{place.name}</strong>
+    <span class="address" dir="auto">{place.address || category.name}</span>
     <span class="meta">
       {#if place.rating}
-        <span class="rating" aria-label={`${place.rating} out of 5 stars`}>
-          <Star size={13} fill="currentColor" />{place.rating}
+        <span class="rating">
+          <span class="sr-only">{t('common.stars', { count: place.rating })}</span>
+          <Star size={13} fill="currentColor" /><span aria-hidden="true">
+            {number(place.rating)}
+          </span>
         </span>
       {/if}
       <span class="list-name">{list.name}</span>
-      {#if place.attachmentCount}<span><Camera size={13} /> {place.attachmentCount}</span>{/if}
-      {#if place.isArchived}<span><Archive size={13} aria-label="Archived" /></span>{/if}
+      {#if place.attachmentCount}
+        <span>
+          <span class="sr-only">{t('common.photos', { count: place.attachmentCount })}</span>
+          <Camera size={13} /> <span aria-hidden="true">{number(place.attachmentCount)}</span>
+        </span>
+      {/if}
+      {#if place.isArchived}<span>
+          <Archive size={13} /><span class="sr-only">{t('common.archived')}</span>
+        </span>{/if}
     </span>
   </span>
   {#if place.isFavorite}
-    <Heart class="favorite" size={16} fill="currentColor" aria-label="Favorite" />
+    <Heart class="favorite" size={16} fill="currentColor" />
+    <span class="sr-only">{t('common.favorite')}</span>
   {/if}
 </button>
 
@@ -62,7 +76,7 @@
     align-items: flex-start;
     gap: 0.85rem;
     padding: 0.95rem 0.75rem;
-    text-align: left;
+    text-align: start;
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
@@ -71,7 +85,8 @@
   .place-row:not(.no-divider)::before {
     content: '';
     position: absolute;
-    inset: 0 0.75rem auto 4.25rem;
+    top: 0;
+    inset-inline: 4.25rem 0.75rem;
     height: 1px;
     background: var(--line);
   }
@@ -84,8 +99,11 @@
   .place-row.selected strong {
     color: var(--brand-text);
   }
-  .archived .copy {
-    opacity: 0.68;
+  .archived strong {
+    color: var(--text-secondary);
+  }
+  .archived .category-tile {
+    opacity: 0.6;
   }
   .category-tile {
     display: grid;
@@ -148,7 +166,7 @@
     height: 3px;
     background: var(--line-strong);
     border-radius: 50%;
-    margin-left: 0.35rem;
+    margin-inline-start: 0.35rem;
   }
   .rating :global(svg) {
     color: var(--marigold);

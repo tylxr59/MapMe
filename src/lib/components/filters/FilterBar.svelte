@@ -12,6 +12,9 @@
   import type { CategoryDTO, PlaceFilters, PlaceListDTO } from '#lib/types/index.js';
   import { goto } from '$app/navigation';
   import { categoryUrl, filterUrl } from './links';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t, number } = useI18n();
   let {
     filters,
     categories,
@@ -41,7 +44,7 @@
 </script>
 
 <div class="filters" data-sveltekit-preload-data="off">
-  <form method="GET" class="search" data-sveltekit-reset="false">
+  <form method="GET" class="search" role="search" data-sveltekit-reset="false">
     <Search size={19} />
     {#if filters.sort !== 'rating_desc'}<input
         type="hidden"
@@ -51,8 +54,9 @@
     <input
       name="q"
       value={filters.query}
-      placeholder="Search places"
-      aria-label="Search places"
+      placeholder={t('filters.search')}
+      aria-label={t('filters.search')}
+      dir="auto"
       autocomplete="off"
       enterkeyhint="search"
     />
@@ -77,7 +81,7 @@
       <a
         class="clear-query"
         href={href({ query: '' })}
-        aria-label="Clear search"
+        aria-label={t('filters.clearSearch')}
         data-sveltekit-reset="false"
       >
         <X size={15} />
@@ -90,39 +94,46 @@
       onclick={() => (expanded = !expanded)}
       aria-expanded={expanded}
       aria-controls="advanced-filters"
-      title="Filters"
+      title={t('filters.toggle')}
     >
-      <SlidersHorizontal size={18} /><span class="sr-only">Filters</span>
-      {#if advancedCount}<span class="count">{advancedCount}</span>{/if}
+      <SlidersHorizontal size={18} /><span class="sr-only">{t('filters.toggle')}</span>
+      {#if advancedCount}
+        <span class="count" aria-hidden="true">{number(advancedCount)}</span>
+        <span class="sr-only">({t('filters.active', { count: advancedCount })})</span>
+      {/if}
     </button>
   </form>
 
-  <nav class="tabs" aria-label="Lists">
+  <nav class="tabs" aria-label={t('common.lists')}>
     <a
       href={href({ listIds: [], favorite: null })}
       aria-current={!filters.listIds.length && !filters.favorite ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
-      <MapPin size={16} /> All places
+      <MapPin size={16} />
+      {t('filters.allPlaces')}
     </a>
     <a
       href={href({ favorite: filters.favorite ? null : true })}
       aria-current={filters.favorite ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
-      <Heart size={16} fill={filters.favorite ? 'currentColor' : 'none'} /> Favorites
+      <Heart size={16} fill={filters.favorite ? 'currentColor' : 'none'} />
+      {t('filters.favorites')}
     </a>
     <label class:active={filters.listIds.length > 0}>
-      <Folder size={16} /><span>{selectedList?.name ?? 'Lists'}</span><ChevronDown size={13} />
+      <Folder size={16} /><span>{selectedList?.name ?? t('common.lists')}</span><ChevronDown
+        size={13}
+      />
       <select
-        aria-label="Filter by list"
+        aria-label={t('filters.byList')}
         value={selectedList?.id ?? ''}
         onchange={(event) => {
           const id = event.currentTarget.value;
           void goto(href({ listIds: id ? [id] : [] }), { reset: false });
         }}
       >
-        <option value="">All lists</option>
+        <option value="">{t('filters.allLists')}</option>
         {#each lists as list (list.id)}
           <option value={list.id}>{list.name}</option>
         {/each}
@@ -132,8 +143,8 @@
 
   {#if expanded}
     <div class="advanced" id="advanced-filters">
-      <div class="group">
-        <span class="group-label">Categories</span>
+      <div class="group" role="group" aria-labelledby="filter-categories">
+        <span class="group-label" id="filter-categories">{t('common.categories')}</span>
         <div class="category-chips">
           {#each categories as category (category.id)}
             {@const active = filters.categoryIds.includes(category.id)}
@@ -150,35 +161,46 @@
         </div>
       </div>
       <div class="group row">
-        <span class="group-label">Rating</span>
-        <div class="segmented" role="group" aria-label="Minimum rating">
+        <span class="group-label" aria-hidden="true">{t('common.rating')}</span>
+        <div class="segmented" role="group" aria-label={t('filters.minimumRating')}>
           {#each [null, 3, 4, 5] as value (value)}
             <a
               href={href({ ratingMin: value })}
               aria-current={filters.ratingMin === value ? 'true' : undefined}
               data-sveltekit-reset="false"
             >
-              {#if value === null}Any{:else}{value}{#if value < 5}+{/if}<Star
-                  size={11}
-                  fill="currentColor"
-                />{/if}
+              {#if value === null}
+                {t('filters.any')}
+              {:else}
+                <span class="sr-only">
+                  {value < 5
+                    ? t('filters.starsOrMore', { count: value })
+                    : t('common.stars', { count: value })}
+                </span>
+                <span aria-hidden="true" dir="ltr">{number(value)}{value < 5 ? '+' : ''}</span>
+                <Star size={11} fill="currentColor" />
+              {/if}
             </a>
           {/each}
         </div>
       </div>
       <div class="group row">
-        <span class="group-label">Show</span>
+        <span class="group-label">{t('filters.show')}</span>
         <a
           class="chip"
           href={href({ archived: !filters.archived })}
           aria-current={filters.archived ? 'true' : undefined}
           data-sveltekit-reset="false"
         >
-          <Archive size={13} /> Archived only
+          <Archive size={13} />
+          {t('filters.archivedOnly')}
         </a>
       </div>
       {#if anyActive}
-        <a class="reset" href="/" data-sveltekit-reset="false"><X size={14} /> Clear all filters</a>
+        <a class="reset" href="/" data-sveltekit-reset="false">
+          <X size={14} />
+          {t('filters.clearAll')}
+        </a>
       {/if}
     </div>
   {/if}
@@ -198,7 +220,8 @@
     gap: 0.65rem;
     min-height: 2.85rem;
     margin: 0;
-    padding: 0 0.35rem 0 0.85rem;
+    padding-block: 0;
+    padding-inline: 0.85rem 0.35rem;
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     background: var(--surface-muted);
@@ -209,7 +232,9 @@
   }
   .search:focus-within {
     border-color: var(--brand-text);
-    box-shadow: 0 0 0 4px var(--focus-ring);
+    box-shadow:
+      0 0 0 1px var(--brand-text),
+      0 0 0 4px var(--focus-ring);
     color: var(--brand-text);
   }
   .search input {
@@ -233,7 +258,7 @@
   .filter-toggle::before {
     content: '';
     position: absolute;
-    left: -0.35rem;
+    inset-inline-start: -0.35rem;
     width: 1px;
     height: 1.15rem;
     background: var(--line-strong);
@@ -260,7 +285,7 @@
   .count {
     position: absolute;
     top: -0.2rem;
-    right: -0.2rem;
+    inset-inline-end: -0.2rem;
     min-width: 1.05rem;
     height: 1.05rem;
     display: grid;
@@ -406,7 +431,8 @@
   }
   .chip.category {
     min-height: 1.85rem;
-    padding: 0.25rem 0.6rem 0.25rem 0.3rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.3rem 0.6rem;
     font-size: 0.76rem;
   }
   .glyph {
@@ -423,13 +449,11 @@
     height: 0.8rem;
   }
   .chip.category[aria-current='true'] {
+    /* A tint rather than the full color, because people choose colors that hide white text. */
     border-color: var(--category);
-    background: var(--category);
-    color: white;
-  }
-  .chip.category[aria-current='true'] .glyph {
-    background: #ffffff33;
-    color: white;
+    background: color-mix(in srgb, var(--category) 18%, var(--surface-raised));
+    box-shadow: 0 0 0 1px var(--category);
+    color: var(--text);
   }
   .segmented {
     display: inline-flex;

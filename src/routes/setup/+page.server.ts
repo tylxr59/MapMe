@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { hashPassword } from '#lib/server/auth/password.js';
+import { customIssueMessage, errorMessage } from '#lib/server/i18n.js';
 import { createSession, SESSION_COOKIE } from '#lib/server/auth/sessions.js';
 import {
   appConfigSchema,
@@ -22,6 +23,7 @@ export const load: PageServerLoad = ({ request }) => {
 
 export const actions = {
   default: async (event) => {
+    const { i18n } = event.locals;
     const form = await event.request.formData();
     const origin = String(form.get('origin') ?? '').trim();
     const authMode = String(form.get('authMode') ?? '');
@@ -31,7 +33,7 @@ export const actions = {
 
     if (authMode === 'password' && password !== passwordConfirm) {
       return fail(400, {
-        message: 'The passwords do not match.',
+        message: i18n.t('access.passwordMismatch'),
         values: { origin, authMode, proxyHeader: '', proxyTrustedCidrs: '' }
       });
     }
@@ -42,7 +44,7 @@ export const actions = {
         passwordHash = await hashPassword(password);
       } catch (error) {
         return fail(400, {
-          message: error instanceof Error ? error.message : 'Could not secure the password.',
+          message: errorMessage(error, i18n, 'error.passwordInvalid'),
           values: { origin, authMode, proxyHeader: '', proxyTrustedCidrs: '' }
         });
       }
@@ -60,7 +62,7 @@ export const actions = {
     });
     if (!parsed.success) {
       return fail(400, {
-        message: parsed.error.issues[0]?.message ?? 'Check the setup fields.',
+        message: customIssueMessage(parsed.error.issues[0], i18n) ?? i18n.t('access.checkFields'),
         values: { origin, authMode, proxyHeader, proxyTrustedCidrs }
       });
     }
@@ -70,7 +72,7 @@ export const actions = {
       config = completeSetup(parsed.data);
     } catch (error) {
       return fail(409, {
-        message: error instanceof Error ? error.message : 'MapMe setup is already complete.',
+        message: errorMessage(error, i18n, 'error.generic'),
         values: { origin, authMode, proxyHeader, proxyTrustedCidrs }
       });
     }

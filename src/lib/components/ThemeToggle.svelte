@@ -3,11 +3,14 @@
   import Moon from '@lucide/svelte/icons/moon';
   import Sun from '@lucide/svelte/icons/sun';
   import { onMount } from 'svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
 
   const choices = [
-    { value: 'light', label: 'Light mode', icon: Sun },
-    { value: 'system', label: 'Use system theme', icon: Monitor },
-    { value: 'dark', label: 'Dark mode', icon: Moon }
+    { value: 'light', label: 'theme.light', icon: Sun },
+    { value: 'system', label: 'theme.system', icon: Monitor },
+    { value: 'dark', label: 'theme.dark', icon: Moon }
   ] as const;
   type Theme = (typeof choices)[number]['value'];
   let theme = $state<Theme>('system');
@@ -31,15 +34,15 @@
   }
 </script>
 
-<div class="theme-toggle" role="radiogroup" aria-label="Appearance">
+<div class="theme-toggle" role="radiogroup" aria-label={t('theme.label')}>
   {#each choices as choice (choice.value)}
     {@const Icon = choice.icon}
-    <label title={choice.label}>
+    <label title={t(choice.label)}>
       <input
         type="radio"
         name="theme"
         value={choice.value}
-        aria-label={choice.label}
+        aria-label={t(choice.label)}
         checked={theme === choice.value}
         onchange={() => selectTheme(choice.value)}
       />
@@ -52,8 +55,7 @@
   .theme-toggle {
     display: flex;
     flex: none;
-    margin-left: auto;
-    margin-right: 0.45rem;
+    margin-inline: auto 0.45rem;
     background: var(--surface-muted);
     border-radius: 999px;
     padding: 3px;
@@ -88,6 +90,12 @@
     background: var(--surface-raised);
     color: var(--brand-text);
     box-shadow: 0 1px 4px var(--shadow-panel);
+  }
+  @media (forced-colors: active) {
+    input:checked + span {
+      background: Highlight;
+      color: HighlightText;
+    }
   }
   input:focus-visible + span {
     outline: 2px solid var(--brand-text);

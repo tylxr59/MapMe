@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { enhance, type SubmitFunction } from '$app/forms';
+  import { useI18n } from '#lib/i18n/context.js';
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
   import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -11,8 +12,16 @@
   import X from '@lucide/svelte/icons/x';
   import CategoryIconPicker from '#lib/components/categories/CategoryIconPicker.svelte';
 
+  const { t, number } = useI18n();
   let { data, form } = $props();
   let showCreate = $state(false);
+  let notice: HTMLDivElement;
+  const focusNotice: SubmitFunction =
+    () =>
+    async ({ update }) => {
+      await update();
+      notice.focus();
+    };
   let newIcon = $state('pin');
   let newIconSvg = $state('');
   let newColor = $state('#26734C');
@@ -29,7 +38,7 @@
   const categoryIcon = (id: string, fallback: string) => draftIcons[id] ?? fallback;
   const categorySvg = (id: string, fallback: string) => draftIconSvgs[id] ?? fallback;
   const categoryColor = (id: string, fallback: string) => draftColors[id] ?? fallback;
-  const placeLabel = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`;
+  const placeLabel = (count: number) => t('common.places', { count });
   const totalPlaces = () =>
     data.categories.reduce(
       (total: number, category: (typeof data.categories)[number]) =>
@@ -38,22 +47,22 @@
     );
 </script>
 
-<svelte:head><title>Categories · MapMe</title></svelte:head>
+<svelte:head><title>{t('common.categories')} · MapMe</title></svelte:head>
 
 <div class="page-heading">
   <div class="heading-copy">
-    <h1>Categories</h1>
+    <h1>{t('common.categories')}</h1>
   </div>
 
   <div class="heading-actions">
-    <div class="overview" aria-label="Category overview">
+    <div class="overview" role="group" aria-label={t('categories.overview')}>
       <div>
-        <strong>{data.categories.length}</strong>
-        <span>categories</span>
+        <strong>{number(data.categories.length)}</strong>
+        <span>{t('categories.countLabel', { count: data.categories.length })}</span>
       </div>
       <div>
-        <strong>{totalPlaces()}</strong>
-        <span>places</span>
+        <strong>{number(totalPlaces())}</strong>
+        <span>{t('categories.placesLabel', { count: totalPlaces() })}</span>
       </div>
     </div>
     <button
@@ -63,17 +72,21 @@
       aria-controls="new-category"
       onclick={() => (showCreate = !showCreate)}
     >
-      {#if showCreate}<X size={17} /> Close{:else}<Plus size={17} /> Add category{/if}
+      {#if showCreate}<X size={17} /> {t('common.close')}{:else}<Plus size={17} />
+        {t('categories.add')}{/if}
     </button>
   </div>
 </div>
 
-{#if form?.message}
-  <div class:success={form.success} class:alert={!form.success} class="notice" role="status">
-    {#if form.success}<CheckCircle2 size={18} />{:else}<AlertTriangle size={18} />{/if}
-    <span>{form.message}</span>
-  </div>
-{/if}
+<!-- Focused after a delete, because the button that had focus is gone by then. -->
+<div bind:this={notice} class="notice-region" role="status" tabindex="-1">
+  {#if form?.message}
+    <div class:success={form.success} class:alert={!form.success} class="notice">
+      {#if form.success}<CheckCircle2 size={18} />{:else}<AlertTriangle size={18} />{/if}
+      <span>{form.message}</span>
+    </div>
+  {/if}
+</div>
 
 {#if showCreate}
   <section class="create-card" id="new-category">
@@ -82,14 +95,20 @@
         {@html newIconSvg || defaultPinSvg}
       </div>
       <div>
-        <h2>Create a category</h2>
+        <h2>{t('categories.create')}</h2>
       </div>
     </div>
 
     <form method="POST" action="?/save" use:enhance class="create-form">
       <label class="name-field">
-        <span>Name</span>
-        <input name="name" required maxlength="80" placeholder="e.g. Bookstores" />
+        <span>{t('common.name')}</span>
+        <input
+          name="name"
+          required
+          maxlength="80"
+          placeholder={t('categories.namePlaceholder')}
+          dir="auto"
+        />
       </label>
       <div class="icon-field">
         <CategoryIconPicker
@@ -103,30 +122,31 @@
         />
       </div>
       <label class="color-field">
-        <span>Color</span>
+        <span>{t('categories.color')}</span>
         <span class="color-control">
           <input
             name="color"
             type="color"
             value={newColor}
-            aria-label="Marker color"
+            aria-label={t('categories.markerColor')}
             oninput={(event) => (newColor = event.currentTarget.value)}
           />
           <output>{newColor.toUpperCase()}</output>
         </span>
       </label>
       <button type="submit" class="primary-button create-submit">
-        <Plus size={17} /> Add category
+        <Plus size={17} />
+        {t('categories.add')}
       </button>
     </form>
   </section>
 {/if}
 
 <div class="section-heading">
-  <h2>Your categories</h2>
+  <h2 id="category-list-heading">{t('categories.yours')}</h2>
 </div>
 
-<section class="category-list" aria-label="Your categories">
+<section class="category-list" aria-labelledby="category-list-heading">
   {#each data.categories as category (category.id)}
     <details
       class="category-card"
@@ -140,16 +160,16 @@
         </span>
         <span class="category-summary">
           <span class="category-name">
-            {category.name}
+            <bdi>{category.name}</bdi>
             {#if category.isSystem}
-              <span class="system-badge"><LockKeyhole size={11} /> Default</span>
+              <span class="system-badge"><LockKeyhole size={11} /> {t('common.default')}</span>
             {/if}
           </span>
           <span class="category-meta">
             <span>{placeLabel(category.placeCount ?? 0)}</span>
           </span>
         </span>
-        <span class="edit-affordance">Edit <ChevronDown size={16} /></span>
+        <span class="edit-affordance">{t('common.edit')} <ChevronDown size={16} /></span>
       </summary>
 
       {#if openCards[category.id]}
@@ -158,8 +178,8 @@
             <input type="hidden" name="id" value={category.id} />
             <input type="hidden" name="sortOrder" value={category.sortOrder} />
             <label class="name-field">
-              <span>Name</span>
-              <input name="name" value={category.name} required maxlength="80" />
+              <span>{t('common.name')}</span>
+              <input name="name" value={category.name} required maxlength="80" dir="auto" />
             </label>
             <div class="icon-field">
               <CategoryIconPicker
@@ -173,13 +193,13 @@
               />
             </div>
             <label class="color-field">
-              <span>Color</span>
+              <span>{t('categories.color')}</span>
               <span class="color-control">
                 <input
                   name="color"
                   type="color"
                   value={category.color}
-                  aria-label={`${category.name} marker color`}
+                  aria-label={t('categories.namedMarkerColor', { name: category.name })}
                   oninput={(event) => {
                     draftColors[category.id] = event.currentTarget.value;
                   }}
@@ -188,7 +208,8 @@
               </span>
             </label>
             <button type="submit" class="primary-button save-button">
-              <Save size={16} /> Save changes
+              <Save size={16} />
+              {t('common.saveChanges')}
             </button>
           </form>
 
@@ -196,23 +217,22 @@
             {#if category.isSystem}
               <p class="system-note">
                 <LockKeyhole size={15} />
-                This is MapMe’s fallback category. You can customize it, but it can’t be deleted.
+                {t('categories.systemNote')}
               </p>
             {:else}
               <details class="danger-disclosure">
-                <summary><Trash2 size={15} /> Delete category</summary>
+                <summary><Trash2 size={15} /> {t('categories.delete')}</summary>
                 <div class="danger-content">
                   <div>
-                    <strong>Move its places before deleting</strong>
+                    <strong>{t('categories.moveFirst')}</strong>
                     <p>
-                      {placeLabel(category.placeCount ?? 0)} will be reassigned so nothing disappears
-                      from your map.
+                      {t('categories.reassignNote', { count: category.placeCount ?? 0 })}
                     </p>
                   </div>
-                  <form method="POST" action="?/delete" use:enhance>
+                  <form method="POST" action="?/delete" use:enhance={focusNotice}>
                     <input type="hidden" name="id" value={category.id} />
                     <label>
-                      <span>Reassign to</span>
+                      <span>{t('categories.reassignTo')}</span>
                       <select name="replacementId" required>
                         {#each data.categories.filter((item) => item.id !== category.id) as replacement (replacement.id)}
                           <option value={replacement.id}>{replacement.name}</option>
@@ -220,7 +240,8 @@
                       </select>
                     </label>
                     <button type="submit" class="delete-button">
-                      <Trash2 size={15} /> Delete {category.name}
+                      <Trash2 size={15} />
+                      {t('categories.deleteNamed', { name: category.name })}
                     </button>
                   </form>
                 </div>
@@ -233,10 +254,11 @@
   {:else}
     <div class="empty-state">
       <MapPinned size={28} />
-      <h2>No categories yet</h2>
-      <p>Add your first category to create a marker for your places.</p>
+      <h2>{t('categories.empty')}</h2>
+      <p>{t('categories.emptyHint')}</p>
       <button type="button" class="primary-button" onclick={() => (showCreate = true)}>
-        <Plus size={17} /> Add category
+        <Plus size={17} />
+        {t('categories.add')}
       </button>
     </div>
   {/each}
@@ -308,7 +330,7 @@
   summary:focus-visible,
   input:focus-visible,
   select:focus-visible {
-    outline: 3px solid var(--focus-ring);
+    outline: 2px solid var(--brand-text);
     outline-offset: 2px;
   }
   .notice {
@@ -418,7 +440,8 @@
     border: 1px solid var(--input-border);
     border-radius: 0.6rem;
     background: var(--input-bg);
-    padding: 0.28rem 0.55rem 0.28rem 0.3rem;
+    padding-block: 0.28rem;
+    padding-inline: 0.3rem 0.55rem;
   }
   .color-control input {
     width: 2.25rem;
@@ -519,7 +542,7 @@
     font-weight: 600;
   }
   .edit-affordance :global(svg:last-child) {
-    margin-left: 0.2rem;
+    margin-inline-start: 0.2rem;
     transition: transform 150ms ease;
   }
   .category-card[open] .edit-affordance :global(svg:last-child) {
@@ -553,7 +576,7 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    margin-left: auto;
+    margin-inline-start: auto;
     color: var(--danger);
     cursor: pointer;
     font-size: 0.73rem;
@@ -594,7 +617,7 @@
     gap: 0.35rem;
     border-radius: 0.6rem;
     background: var(--danger);
-    color: #ffffff;
+    color: var(--on-danger);
     padding: 0.55rem 0.75rem;
     white-space: nowrap;
   }

@@ -4,32 +4,41 @@
   import Globe2 from '@lucide/svelte/icons/globe-2';
   import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+  import { useI18n } from '#lib/i18n/context.js';
+
+  const { t } = useI18n();
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
   let authMode = $state(data.authMode);
+  const mismatch = $derived(t('general.originMismatch').split('{origin}'));
 </script>
 
-<svelte:head><title>General settings · MapMe</title></svelte:head>
+<svelte:head><title>{t('general.title')} · MapMe</title></svelte:head>
 
 <div class="heading">
-  <h1>General settings</h1>
+  <h1>{t('general.title')}</h1>
 </div>
+
+<section class="card language-card">
+  <LanguagePicker />
+  <p>{t('language.hint')}</p>
+</section>
 
 <form method="POST" use:enhance>
   <section class="card">
     <div class="section-heading">
       <Globe2 size={21} />
       <div>
-        <h2>Public address</h2>
-        <p>Used to validate requests that change your data.</p>
+        <h2>{t('access.publicAddress')}</h2>
+        <p>{t('general.addressHint')}</p>
       </div>
     </div>
-    <label for="origin">MapMe URL</label>
-    <input id="origin" name="origin" type="url" required value={data.origin} />
+    <label for="origin">{t('general.url')}</label>
+    <input id="origin" name="origin" type="url" required value={data.origin} dir="ltr" />
     {#if data.currentOrigin !== data.origin}
       <p class="notice">
-        You opened this page at <code>{data.currentOrigin}</code>. Save that address above if it is
-        the one you plan to use.
+        {mismatch[0]}<code dir="ltr">{data.currentOrigin}</code>{mismatch[1]}
       </p>
     {/if}
   </section>
@@ -38,28 +47,30 @@
     <div class="section-heading">
       <ShieldCheck size={21} />
       <div>
-        <h2>Access protection</h2>
+        <h2 id="access-heading">{t('access.protection')}</h2>
       </div>
     </div>
-    <div class="choices">
+    <div class="choices" role="radiogroup" aria-labelledby="access-heading">
       <label class:chosen={authMode === 'password'}>
         <input type="radio" name="authMode" value="password" bind:group={authMode} />
-        <span><strong>Password</strong><small>One shared administrator password.</small></span>
+        <span>
+          <strong>{t('access.password')}</strong><small>{t('general.passwordHint')}</small>
+        </span>
       </label>
       <label class:chosen={authMode === 'none'}>
         <input type="radio" name="authMode" value="none" bind:group={authMode} />
-        <span><strong>No sign-in</strong><small>For a private, trusted network only.</small></span>
+        <span><strong>{t('access.none')}</strong><small>{t('general.noneHint')}</small></span>
       </label>
       <label class:chosen={authMode === 'proxy'}>
         <input type="radio" name="authMode" value="proxy" bind:group={authMode} />
-        <span><strong>Reverse proxy</strong><small>Trust an upstream identity header.</small></span>
+        <span><strong>{t('access.proxy')}</strong><small>{t('general.proxyHint')}</small></span>
       </label>
     </div>
 
     {#if authMode === 'password'}
       <div class="two-column">
         <div>
-          <label for="password"><LockKeyhole size={15} /> New password</label>
+          <label for="password"><LockKeyhole size={15} /> {t('general.newPassword')}</label>
           <input
             id="password"
             name="password"
@@ -67,10 +78,11 @@
             minlength="8"
             maxlength="1024"
             autocomplete="new-password"
+            aria-describedby="password-note"
           />
         </div>
         <div>
-          <label for="passwordConfirm">Confirm new password</label>
+          <label for="passwordConfirm">{t('general.confirmNewPassword')}</label>
           <input
             id="passwordConfirm"
             name="passwordConfirm"
@@ -78,34 +90,38 @@
             minlength="8"
             maxlength="1024"
             autocomplete="new-password"
+            aria-describedby="password-note"
           />
         </div>
       </div>
-      <small class="field-note">Leave both blank to keep the current password.</small>
+      <small class="field-note" id="password-note"> {t('general.keepPassword')}</small>
     {:else if authMode === 'proxy'}
       <div class="two-column">
         <div>
-          <label for="proxyHeader">Identity header</label>
-          <input id="proxyHeader" name="proxyHeader" required value={data.proxyHeader} />
+          <label for="proxyHeader">{t('access.identityHeader')}</label>
+          <input id="proxyHeader" name="proxyHeader" required value={data.proxyHeader} dir="ltr" />
         </div>
         <div>
-          <label for="proxyTrustedCidrs">Trusted proxy networks</label>
+          <label for="proxyTrustedCidrs">{t('access.trustedNetworks')}</label>
           <input
             id="proxyTrustedCidrs"
             name="proxyTrustedCidrs"
             required
             value={data.proxyTrustedCidrs}
             placeholder="172.18.0.0/16"
+            dir="ltr"
           />
         </div>
       </div>
     {/if}
   </section>
 
-  {#if form?.message}
-    <p class:success={form.success} class="message" role="status">{form.message}</p>
-  {/if}
-  <button type="submit"><Check size={17} /> Save settings</button>
+  <div role="status">
+    {#if form?.message}
+      <p class:success={form.success} class="message">{form.message}</p>
+    {/if}
+  </div>
+  <button type="submit"><Check size={17} /> {t('general.save')}</button>
 </form>
 
 <style>
@@ -129,6 +145,15 @@
     border: 1px solid var(--line);
     border-radius: 1rem;
     background: var(--cream);
+  }
+  .language-card {
+    max-width: 48rem;
+    margin-bottom: 1rem;
+  }
+  .language-card p {
+    margin: 0.6rem 0 0;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
   }
   .section-heading {
     display: flex;
@@ -163,7 +188,7 @@
     background: var(--input-bg);
   }
   input:focus {
-    outline: 3px solid var(--focus-ring);
+    outline: 2px solid var(--brand-text);
     border-color: var(--brand-text);
   }
   .choices {

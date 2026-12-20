@@ -12,6 +12,7 @@ import { privateConfig } from '#lib/server/config/private.js';
 import { safeStoragePath, storagePaths } from './paths';
 import type { StagedUpload } from './uploads';
 import { mutationLock } from '#lib/server/mutation-lock.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 const acceptedTypes = new Map([
   ['image/jpeg', 'jpg'],
@@ -32,13 +33,13 @@ export async function processPhoto(placeId: string, staged: StagedUpload): Promi
     // Perform expensive file inspection, hashing, and Sharp resizing outside mutationLock.
     const detected = await fileTypeFromFile(staged.path);
     const extension = detected ? acceptedTypes.get(detected.mime) : undefined;
-    if (!detected || !extension) throw new Error('Only JPEG, PNG, and WebP photos are accepted');
+    if (!detected || !extension) throw new LocalizedError('error.photoType');
     if (
       staged.declaredMime &&
       staged.declaredMime !== 'application/octet-stream' &&
       staged.declaredMime !== detected.mime
     ) {
-      throw new Error('The declared photo type does not match its contents');
+      throw new LocalizedError('error.photoTypeMismatch');
     }
     const image = sharp(staged.path, {
       failOn: 'error',
@@ -47,9 +48,8 @@ export async function processPhoto(placeId: string, staged: StagedUpload): Promi
       animated: false
     });
     const metadata = await image.metadata();
-    if (!metadata.width || !metadata.height) throw new Error('Photo dimensions could not be read');
-    if ((metadata.pages ?? 1) > 1)
-      throw new Error('Animated and multi-page images are not accepted');
+    if (!metadata.width || !metadata.height) throw new LocalizedError('error.photoDimensions');
+    if ((metadata.pages ?? 1) > 1) throw new LocalizedError('error.photoAnimated');
 
     const id = randomUUID();
     const storageName = `${randomUUID()}.${extension}`;
@@ -68,13 +68,15 @@ export async function processPhoto(placeId: string, staged: StagedUpload): Promi
     return await mutationLock.runExclusive(async () => {
       const database = getDatabase();
       if (!database.prepare('SELECT 1 FROM places WHERE id = ?').get(placeId)) {
-        throw new Error('Place not found');
+        throw new LocalizedError('error.placeMissing');
       }
       const count = database
         .prepare('SELECT count(*) AS count FROM attachments WHERE place_id = ?')
         .get(placeId) as { count: number };
       if (count.count >= privateConfig.uploadMaxFilesPerPlace) {
-        throw new Error(`A place may have at most ${privateConfig.uploadMaxFilesPerPlace} photos`);
+        throw new LocalizedError('error.photoLimit', {
+          count: privateConfig.uploadMaxFilesPerPlace
+        });
       }
       await rename(staged.path, originalPath!);
       const now = new Date().toISOString();
@@ -126,7 +128,7 @@ async function removePhotoUnlocked(id: string): Promise<void> {
   const row = transaction((database) => {
     const attachment = database.prepare('SELECT * FROM attachments WHERE id = ?').get(id) as
       AttachmentRow | undefined;
-    if (!attachment) throw new Error('Photo not found');
+    if (!attachment) throw new LocalizedError('error.photoMissing');
     database.prepare('DELETE FROM attachments WHERE id = ?').run(id);
     return attachment;
   });

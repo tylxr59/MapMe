@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { listSchema } from '#lib/schemas/list.js';
 import { transaction } from '#lib/server/db/transaction.js';
 import { listPlaceLists } from '#lib/server/db/queries/lists.js';
+import { LocalizedError } from '#lib/server/i18n.js';
 
 type ListInput = z.infer<typeof listSchema>;
 
@@ -19,7 +20,7 @@ export function savePlaceList(input: ListInput) {
            WHERE id = ?`
         )
         .run(input.name, normalizeName(input.name), input.sortOrder, now, id);
-      if (result.changes !== 1) throw new Error('List not found');
+      if (result.changes !== 1) throw new LocalizedError('error.listMissing');
     } else {
       database
         .prepare(
@@ -34,14 +35,14 @@ export function savePlaceList(input: ListInput) {
 }
 
 export function deletePlaceList(id: string, replacementId: string): void {
-  if (id === replacementId) throw new Error('Replacement must be a different list');
+  if (id === replacementId) throw new LocalizedError('error.listSame');
   transaction((database) => {
     const list = database.prepare('SELECT is_system FROM lists WHERE id = ?').get(id) as
       { is_system: number } | undefined;
-    if (!list) throw new Error('List not found');
-    if (list.is_system === 1) throw new Error('The fallback list cannot be deleted');
+    if (!list) throw new LocalizedError('error.listMissing');
+    if (list.is_system === 1) throw new LocalizedError('error.listSystem');
     if (!database.prepare('SELECT 1 FROM lists WHERE id = ?').get(replacementId)) {
-      throw new Error('Replacement list not found');
+      throw new LocalizedError('error.listReplacementMissing');
     }
     database
       .prepare('UPDATE places SET list_id = ?, updated_at = ? WHERE list_id = ?')

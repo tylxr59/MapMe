@@ -8,7 +8,7 @@ const coordinatesSchema = z.object({
   longitude: z.coerce.number().finite().min(-180).max(180)
 });
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals }) => {
   if (!privateConfig.geocodingEnabled) throw error(404, 'Geocoding is disabled');
   const coordinates = coordinatesSchema.safeParse({
     latitude: url.searchParams.get('lat'),
@@ -23,9 +23,6 @@ export const GET: RequestHandler = async ({ url }) => {
       )
     });
   } catch {
-    return Response.json(
-      { error: 'The geocoding provider is temporarily unavailable' },
-      { status: 502 }
-    );
+    return Response.json({ error: locals.i18n.t('error.geocodeUnavailable') }, { status: 502 });
   }
 };

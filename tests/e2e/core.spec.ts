@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectAccessible } from './axe.js';
 
 test('completes first-run setup without container configuration', async ({ page }) => {
   const blocked = await page.request.post('/setup', {
@@ -14,6 +15,7 @@ test('completes first-run setup without container configuration', async ({ page 
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole('heading', { name: 'Make MapMe yours' })).toBeVisible();
   await expect(page.getByLabel('Public address')).toHaveValue('http://127.0.0.1:4173');
+  await expectAccessible(page, 'setup');
   await page.getByText('No sign-in', { exact: true }).click();
   await page.getByRole('button', { name: 'Finish setup' }).click();
   await expect(page).toHaveURL('http://127.0.0.1:4173/');
@@ -221,18 +223,14 @@ test('adds a place with direct coordinates and copies them from its details', as
   await page.getByRole('button', { name: 'Save place' }).click();
   await expect(page.getByRole('heading', { name: placeName, exact: true })).toBeVisible();
 
-  const favorite = page.getByRole('button', { name: 'Add to favorites' });
+  const favorite = page.getByRole('button', { name: 'Favorite', exact: true });
   await expect(favorite).toHaveAttribute('aria-pressed', 'false');
   await favorite.click();
-  const unfavorite = page.getByRole('button', { name: 'Remove from favorites' });
-  await expect(unfavorite).toHaveAttribute('aria-pressed', 'true');
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true');
   const favoriteBadge = page.locator('.mapme-marker-wrap.is-selected .mapme-favorite svg');
   await expect(favoriteBadge).toBeVisible();
-  await unfavorite.click();
-  await expect(page.getByRole('button', { name: 'Add to favorites' })).toHaveAttribute(
-    'aria-pressed',
-    'false'
-  );
+  await favorite.click();
+  await expect(favorite).toHaveAttribute('aria-pressed', 'false');
   await expect(favoriteBadge).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Copy coords' }).click();

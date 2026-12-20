@@ -4,6 +4,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import SearchX from '@lucide/svelte/icons/search-x';
   import { onMount } from 'svelte';
+  import { useI18n } from '#lib/i18n/context.js';
   import type {
     CategoryDTO,
     CompactPlaceSummary,
@@ -12,6 +13,8 @@
   } from '#lib/types/index.js';
   import { filterUrl } from '../filters/links';
   import PlaceListItem from './PlaceListItem.svelte';
+
+  const { t } = useI18n();
 
   const VIRTUALIZE_THRESHOLD = 60;
   const SSR_INITIAL_ROWS = 40;
@@ -55,21 +58,21 @@
   const totalHeight = $derived(places.length * rowHeight);
   const offsetY = $derived(startIndex * rowHeight);
 
-  const fallbackCategory: CategoryDTO = {
+  const fallbackCategory: CategoryDTO = $derived({
     id: '',
-    name: 'Other',
+    name: t('defaults.other'),
     iconName: 'pin',
     iconSvg: '',
     color: '#5B6472',
     sortOrder: 999,
     isSystem: true
-  };
-  const fallbackList: PlaceListDTO = {
+  });
+  const fallbackList: PlaceListDTO = $derived({
     id: '',
-    name: 'Saved',
+    name: t('defaults.saved'),
     sortOrder: 0,
     isSystem: true
-  };
+  });
 
   function measureRowHeight() {
     const firstRow = listEl?.querySelector<HTMLElement>('.place-row');
@@ -115,16 +118,24 @@
       filters.ratingMin
     )
   );
-  const sorts = { rating_desc: 'Top rated', updated_desc: 'Recent', name_asc: 'Name' };
+  const sorts = $derived({
+    rating_desc: t('list.sortRating'),
+    updated_desc: t('list.sortRecent'),
+    name_asc: t('list.sortName')
+  });
 </script>
+
+<!-- Always present, so screen readers announce the new total after every search or filter. -->
+<p class="sr-only" role="status">{t('common.places', { count: places.length })}</p>
 
 {#if places.length}
   <div class="list-heading">
-    <strong aria-live="polite">{places.length} {places.length === 1 ? 'place' : 'places'}</strong>
-    <label title="Favorites appear first in each sort order">
+    <strong aria-hidden="true">{t('common.places', { count: places.length })}</strong>
+    <label title={t('list.sortHint')}>
       <ArrowUpDown size={14} />{sorts[filters.sort]}<ChevronDown size={13} />
       <select
-        aria-label="Sort places"
+        aria-label={t('list.sort')}
+        aria-describedby="sort-hint"
         value={filters.sort}
         onchange={(event) =>
           void goto(
@@ -137,6 +148,7 @@
         {/each}
       </select>
     </label>
+    <span class="sr-only" id="sort-hint">{t('list.sortHint')}</span>
   </div>
   <div
     class="place-list"
@@ -147,38 +159,44 @@
   >
     {#if virtualized}
       <div class="virtual-spacer" style:height={`${totalHeight}px`}>
-        <div class="virtual-window" style:transform={`translateY(${offsetY}px)`}>
+        <ul role="list" class="virtual-window" style:transform={`translateY(${offsetY}px)`}>
           {#each visiblePlaces as place, index (place.id)}
+            <li aria-setsize={places.length} aria-posinset={startIndex + index + 1}>
+              <PlaceListItem
+                {place}
+                category={categoriesById.get(place.categoryId) ?? fallbackCategory}
+                list={listsById.get(place.listId) ?? fallbackList}
+                selected={place.id === selectedId}
+                showDivider={startIndex + index > 0}
+                onselect={() => onselect(place.id)}
+              />
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {:else}
+      <ul role="list">
+        {#each places as place, index (place.id)}
+          <li>
             <PlaceListItem
               {place}
               category={categoriesById.get(place.categoryId) ?? fallbackCategory}
               list={listsById.get(place.listId) ?? fallbackList}
               selected={place.id === selectedId}
-              showDivider={startIndex + index > 0}
+              showDivider={index > 0}
               onselect={() => onselect(place.id)}
             />
-          {/each}
-        </div>
-      </div>
-    {:else}
-      {#each places as place, index (place.id)}
-        <PlaceListItem
-          {place}
-          category={categoriesById.get(place.categoryId) ?? fallbackCategory}
-          list={listsById.get(place.listId) ?? fallbackList}
-          selected={place.id === selectedId}
-          showDivider={index > 0}
-          onselect={() => onselect(place.id)}
-        />
-      {/each}
+          </li>
+        {/each}
+      </ul>
     {/if}
   </div>
 {:else}
   <div class="empty" data-sveltekit-preload-data="off">
     {#if filtered}
       <SearchX size={36} />
-      <strong>No matching places</strong>
-      <a href="/">Clear search and filters</a>
+      <strong>{t('list.noMatches')}</strong>
+      <a href="/">{t('list.clear')}</a>
     {:else}
       <svg aria-hidden="true" viewBox="0 0 152 120" width="152">
         <defs>
@@ -207,8 +225,8 @@
         />
         <circle fill="white" cx="76" cy="33" r="10" />
       </svg>
-      <strong>Save your first place</strong>
-      <span>Choose a spot on the map or use Add place to save your location.</span>
+      <strong>{t('list.firstPlace')}</strong>
+      <span>{t('list.firstPlaceHint')}</span>
     {/if}
   </div>
 {/if}
@@ -253,6 +271,11 @@
     flex: 1;
     overflow: auto;
     padding: 0 0.6rem 0.7rem;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .virtual-spacer {
     position: relative;

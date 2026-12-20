@@ -14,6 +14,8 @@ import { listPlaceLists } from '#lib/server/db/queries/lists.js';
 import { findDuplicatePlace } from '#lib/server/db/queries/places.js';
 import { getDatabase } from '#lib/server/db/driver.js';
 import { storagePaths } from '#lib/server/storage/paths.js';
+import { english, issueMessage, LocalizedError } from '#lib/server/i18n.js';
+import type { Translator } from '#lib/i18n/translator.js';
 import { parseCsvImport } from './csv';
 import { parseGeoJsonImport } from './geojson';
 import { parseGpxImport } from './gpx';
@@ -99,14 +101,22 @@ function linkValues(value: unknown, sourceUrl: unknown): PlaceLinkInput[] {
   return links;
 }
 
-export function parseImportSource(format: ParsedImport['format'], content: string): ParsedImport {
-  if (format === 'geojson') return { format, records: parseGeoJsonImport(content) };
-  if (format === 'csv') return { format, records: parseCsvImport(content) };
-  if (format === 'gpx') return { format, records: parseGpxImport(content) };
-  return { format, records: parseKmlImport(content) };
+export function parseImportSource(
+  format: ParsedImport['format'],
+  content: string,
+  i18n: Translator = english
+): ParsedImport {
+  if (format === 'geojson') return { format, records: parseGeoJsonImport(content, i18n) };
+  if (format === 'csv') return { format, records: parseCsvImport(content, i18n) };
+  if (format === 'gpx') return { format, records: parseGpxImport(content, i18n) };
+  return { format, records: parseKmlImport(content, i18n) };
 }
 
-export function buildImportPreview(parsed: ParsedImport, token: string): ImportPreview {
+export function buildImportPreview(
+  parsed: ParsedImport,
+  token: string,
+  i18n: Translator = english
+): ImportPreview {
   const categories = listCategories();
   const lists = listPlaceLists();
   const categoryById = new Map(categories.map((category) => [category.id, category.id]));
@@ -152,9 +162,7 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
         sourceLabel: raw.sourceLabel,
         valid: false,
         warnings: raw.warnings ?? [],
-        errors: validation.error.issues.map(
-          (issue) => `${issue.path.join('.') || 'record'}: ${issue.message}`
-        )
+        errors: validation.error.issues.map((issue) => issueMessage(issue, i18n))
       };
     }
     const duplicate = findDuplicatePlace(
@@ -174,13 +182,15 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
         ? {
             id: validation.data.id!,
             name: validation.data.name,
-            reason: 'Stable ID already exists'
+            reason: i18n.t('import.duplicateId')
           }
         : duplicate
           ? {
               id: duplicate.id,
               name: duplicate.name,
-              reason: `Same normalized name within ${Math.round(duplicate.distanceMeters)} meters`
+              reason: i18n.t('import.duplicateNear', {
+                count: Math.round(duplicate.distanceMeters)
+              })
             }
           : undefined,
       place: validation.data as PlaceInput
@@ -206,11 +216,11 @@ export function buildImportPreview(parsed: ParsedImport, token: string): ImportP
   };
 }
 
-export async function stageImport(file: File): Promise<ImportPreview> {
+export async function stageImport(file: File, i18n: Translator = english): Promise<ImportPreview> {
   const extension = file.name.split('.').at(-1)?.toLowerCase();
   const format = extension === 'json' || extension === 'geojson' ? 'geojson' : extension;
   if (!['geojson', 'csv', 'kml', 'gpx'].includes(format ?? '')) {
-    throw new Error('Use a .geojson, .json, .csv, .kml, or .gpx file');
+    throw new LocalizedError('error.importType');
   }
   const token = randomUUID();
   const directory = join(storagePaths.backupStaging, `import-${token}`);
@@ -221,9 +231,10 @@ export async function stageImport(file: File): Promise<ImportPreview> {
   try {
     const parsed = parseImportSource(
       format as ParsedImport['format'],
-      await readFile(sourcePath, 'utf8')
+      await readFile(sourcePath, 'utf8'),
+      i18n
     );
-    const preview = buildImportPreview(parsed, token);
+    const preview = buildImportPreview(parsed, token, i18n);
     await writeFile(previewPath, JSON.stringify(preview), { mode: 0o600 });
     return preview;
   } catch (error) {
@@ -236,11 +247,12 @@ export async function readStagedImport(token: string): Promise<{
   preview: ImportPreview;
   directory: string;
 }> {
-  if (!/^[a-f0-9-]{36}$/.test(token)) throw new Error('Invalid import token');
+  if (!/^[a-f0-9-]{36}$/.test(token)) throw new LocalizedError('error.importExpired');
   const directory = join(storagePaths.backupStaging, `import-${token}`);
   const preview = JSON.parse(
     await readFile(join(directory, 'preview.json'), 'utf8')
   ) as ImportPreview;
-  if (new Date(preview.expiresAt).getTime() < Date.now()) throw new Error('Import preview expired');
+  if (new Date(preview.expiresAt).getTime() < Date.now())
+    throw new LocalizedError('error.importExpired');
   return { preview, directory };
 }
